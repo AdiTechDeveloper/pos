@@ -166,7 +166,9 @@ const TextField = ({
         onChange={(e) => setFieldValue(name, filter(e.target.value))}
       />
       {typeof value === "string" && maxLength ? (
-        <small style={{ color: "#94a3b8", fontSize: "12px", textAlign: "right" }}>
+        <small
+          style={{ color: "#94a3b8", fontSize: "12px", textAlign: "right" }}
+        >
           {value.length}/{maxLength}
         </small>
       ) : null}
@@ -307,7 +309,10 @@ const CreateStore = () => {
       .required("Contact person name is required"),
 
     gstin: Yup.string()
-      .matches(GSTIN_REGEX, "Enter a valid 15 character GSTIN (e.g. 24AAAAA0000A1Z5)")
+      .matches(
+        GSTIN_REGEX,
+        "Enter a valid 15 character GSTIN (e.g. 24AAAAA0000A1Z5)",
+      )
       .required("GSTIN is required"),
 
     username: Yup.string()
@@ -536,194 +541,215 @@ const CreateStore = () => {
                       rowGap: "20px",
                     }}
                   >
-                  {/* NAME */}
-                  <TextField
-                    name="name"
-                    label="Store Name"
-                    required
-                    placeholder="Enter store name"
-                    filter={filters.name}
-                    maxLength={LIMITS.name}
-                    setFieldValue={setFieldValue}
-                    value={values.name}
-                    readOnly={isEdit}
-                  />
+                    <div>
+                      {/* NAME */}
+                      <TextField
+                        name="name"
+                        label="Store Name"
+                        required
+                        placeholder="Enter store name"
+                        filter={filters.name}
+                        maxLength={LIMITS.name}
+                        setFieldValue={setFieldValue}
+                        value={values.name}
+                        readOnly={isEdit}
+                      />
+  
+                      {isEdit && (
+                        <small
+                          style={{
+                            display: "block",
+                            color: "#dc2626",
+                            fontSize: "13px",
+                            marginTop: "5px",
+                            fontWeight: 500,
+                          }}
+                        >
+                          You cannot change the store name while editing.
+                        </small>
+                      )}
+                    </div>
 
-                  {/* TAGLINE */}
-                  <TextField
-                    name="tagline"
-                    label="Tagline"
-                    placeholder="Enter store tagline (optional)"
-                    filter={filters.tagline}
-                    maxLength={LIMITS.tagline}
-                    setFieldValue={setFieldValue}
-                    value={values.tagline}
-                  />
+                    {/* TAGLINE */}
+                    <TextField
+                      name="tagline"
+                      label="Tagline"
+                      placeholder="Enter store tagline (optional)"
+                      filter={filters.tagline}
+                      maxLength={LIMITS.tagline}
+                      setFieldValue={setFieldValue}
+                      value={values.tagline}
+                    />
 
-                  {/* ADDRESS (full address, 2 column wide) */}
-                  <TextField
-                    name="address"
-                    label="Address"
-                    required
-                    placeholder="Shop no., building, area, city, pincode"
-                    filter={filters.address}
-                    maxLength={LIMITS.address}
-                    setFieldValue={setFieldValue}
-                    value={values.address}
-                    span={2}
-                    autoComplete="street-address"
-                  />
+                    {/* ADDRESS (full address, 2 column wide) */}
+                    <TextField
+                      name="address"
+                      label="Address"
+                      required
+                      placeholder="Shop no., building, area, city, pincode"
+                      filter={filters.address}
+                      maxLength={LIMITS.address}
+                      setFieldValue={setFieldValue}
+                      value={values.address}
+                      span={2}
+                      autoComplete="street-address"
+                    />
 
-                  {/* STATE */}
-                  <fieldset style={fieldsetStyle}>
-                    <div style={columnStyle}>
-                      <div className="body-title">
-                        State <span className="tf-color-1">*</span>
-                      </div>
-                      <div
-                        className="select flex-grow"
-                        style={{ width: "100%" }}
-                      >
-                        <Field
-                          as="select"
-                          name="state"
+                    {/* STATE */}
+                    <fieldset style={fieldsetStyle}>
+                      <div style={columnStyle}>
+                        <div className="body-title">
+                          State <span className="tf-color-1">*</span>
+                        </div>
+                        <div
+                          className="select flex-grow"
                           style={{ width: "100%" }}
                         >
-                          <option value="">Select state</option>
-                          {STATES.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </Field>
+                          <Field
+                            as="select"
+                            name="state"
+                            style={{ width: "100%" }}
+                          >
+                            <option value="">Select state</option>
+                            {STATES.map((s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
+                            ))}
+                          </Field>
+                        </div>
+                        <ErrorMessage
+                          name="state"
+                          component="p"
+                          className="error-text"
+                        />
                       </div>
-                      <ErrorMessage
-                        name="state"
-                        component="p"
-                        className="error-text"
-                      />
-                    </div>
-                  </fieldset>
+                    </fieldset>
 
-                  {/* PHONE */}
-                  <TextField
-                    name="phone"
-                    label="Phone"
-                    required
-                    placeholder="10 digit mobile number"
-                    filter={filters.phone}
-                    maxLength={LIMITS.phone}
-                    setFieldValue={setFieldValue}
-                    value={values.phone}
-                    inputMode="numeric"
-                  />
+                    {/* PHONE */}
+                    <TextField
+                      name="phone"
+                      label="Phone"
+                      required
+                      placeholder="10 digit mobile number"
+                      filter={filters.phone}
+                      maxLength={LIMITS.phone}
+                      setFieldValue={setFieldValue}
+                      value={values.phone}
+                      inputMode="numeric"
+                    />
 
-                  {/* CONTACT PERSON */}
-                  <TextField
-                    name="contact_person_name"
-                    label="Contact Person"
-                    required
-                    placeholder="Enter contact person name"
-                    filter={filters.contact}
-                    maxLength={LIMITS.contact}
-                    setFieldValue={setFieldValue}
-                    value={values.contact_person_name}
-                  />
+                    {/* CONTACT PERSON */}
+                    <TextField
+                      name="contact_person_name"
+                      label="Contact Person"
+                      required
+                      placeholder="Enter contact person name"
+                      filter={filters.contact}
+                      maxLength={LIMITS.contact}
+                      setFieldValue={setFieldValue}
+                      value={values.contact_person_name}
+                    />
 
-                  {/* GSTIN */}
-                  <TextField
-                    name="gstin"
-                    label="GSTIN"
-                    required
-                    placeholder="e.g. 24AAAAA0000A1Z5"
-                    filter={filters.gstin}
-                    maxLength={LIMITS.gstin}
-                    setFieldValue={setFieldValue}
-                    value={values.gstin}
-                  />
+                    {/* GSTIN */}
+                    <TextField
+                      name="gstin"
+                      label="GSTIN"
+                      required
+                      placeholder="e.g. 24AAAAA0000A1Z5"
+                      filter={filters.gstin}
+                      maxLength={LIMITS.gstin}
+                      setFieldValue={setFieldValue}
+                      value={values.gstin}
+                    />
 
-                  {selectedFeatures.includes("pharmacy") && (
-                    <>
-                      <TextField
-                        name="drug_licence_no"
-                        label="Drug Licence No."
-                        required
-                        placeholder="Enter drug licence number"
-                        filter={filters.licence}
-                        maxLength={LIMITS.licence}
-                        setFieldValue={setFieldValue}
-                        value={values.drug_licence_no}
-                      />
+                    {selectedFeatures.includes("pharmacy") && (
+                      <>
+                        <TextField
+                          name="drug_licence_no"
+                          label="Drug Licence No."
+                          required
+                          placeholder="Enter drug licence number"
+                          filter={filters.licence}
+                          maxLength={LIMITS.licence}
+                          setFieldValue={setFieldValue}
+                          value={values.drug_licence_no}
+                        />
 
-                      <TextField
-                        name="pharmacist_name"
-                        label="Pharmacist Name"
-                        required
-                        placeholder="Enter pharmacist name"
-                        filter={filters.pharmacist}
-                        maxLength={LIMITS.pharmacist}
-                        setFieldValue={setFieldValue}
-                        value={values.pharmacist_name}
-                      />
+                        <TextField
+                          name="pharmacist_name"
+                          label="Pharmacist Name"
+                          required
+                          placeholder="Enter pharmacist name"
+                          filter={filters.pharmacist}
+                          maxLength={LIMITS.pharmacist}
+                          setFieldValue={setFieldValue}
+                          value={values.pharmacist_name}
+                        />
 
-                      <TextField
-                        name="pharmacist_reg_no"
-                        label="Pharmacist Reg. No."
-                        placeholder="Enter registration number"
-                        filter={filters.regNo}
-                        maxLength={LIMITS.regNo}
-                        setFieldValue={setFieldValue}
-                        value={values.pharmacist_reg_no}
-                      />
-                    </>
-                  )}
+                        <TextField
+                          name="pharmacist_reg_no"
+                          label="Pharmacist Reg. No."
+                          placeholder="Enter registration number"
+                          filter={filters.regNo}
+                          maxLength={LIMITS.regNo}
+                          setFieldValue={setFieldValue}
+                          value={values.pharmacist_reg_no}
+                        />
+                      </>
+                    )}
 
-                  {/* USERNAME */}
-                  <TextField
-                    name="username"
-                    label="Username"
-                    required
-                    placeholder="Letters, numbers, underscore"
-                    filter={filters.username}
-                    maxLength={LIMITS.username}
-                    setFieldValue={setFieldValue}
-                    value={values.username}
-                  />
+                    {/* USERNAME */}
+                    <TextField
+                      name="username"
+                      label="Username"
+                      required
+                      placeholder="Letters, numbers, underscore"
+                      filter={filters.username}
+                      maxLength={LIMITS.username}
+                      setFieldValue={setFieldValue}
+                      value={values.username}
+                    />
 
-                  {/* PASSWORD */}
-                  <TextField
-                    name="password"
-                    label="Password"
-                    required={!isEdit}
-                    placeholder={
-                      isEdit
-                        ? "Leave blank to keep current password"
-                        : "6 to 12 characters"
-                    }
-                    filter={filters.password}
-                    maxLength={LIMITS.password}
-                    setFieldValue={setFieldValue}
-                    value={values.password}
-                    autoComplete="new-password"
-                  />
+                    {/* PASSWORD */}
+                    <TextField
+                      name="password"
+                      label="Password"
+                      required={!isEdit}
+                      placeholder={
+                        isEdit
+                          ? "Leave blank to keep current password"
+                          : "6 to 12 characters"
+                      }
+                      filter={filters.password}
+                      maxLength={LIMITS.password}
+                      setFieldValue={setFieldValue}
+                      value={values.password}
+                      autoComplete="new-password"
+                    />
 
-                  {/* CONFIRM PASSWORD */}
-                  <TextField
-                    name="password_confirmation"
-                    label="Confirm Password"
-                    required={!isEdit}
-                    placeholder="Re-enter password"
-                    filter={filters.password}
-                    maxLength={LIMITS.password}
-                    setFieldValue={setFieldValue}
-                    value={values.password_confirmation}
-                    autoComplete="new-password"
-                  />
-
+                    {/* CONFIRM PASSWORD */}
+                    <TextField
+                      name="password_confirmation"
+                      label="Confirm Password"
+                      required={!isEdit}
+                      placeholder="Re-enter password"
+                      filter={filters.password}
+                      maxLength={LIMITS.password}
+                      setFieldValue={setFieldValue}
+                      value={values.password_confirmation}
+                      autoComplete="new-password"
+                    />
                   </div>
 
                   {/* LOGO */}
-                  <fieldset style={{ ...fieldsetStyle, width: "100%", marginTop: "20px" }}>
+                  <fieldset
+                    style={{
+                      ...fieldsetStyle,
+                      width: "100%",
+                      marginTop: "20px",
+                    }}
+                  >
                     <div style={columnStyle}>
                       <div className="body-title">
                         Logo {!isEdit && <span className="tf-color-1">*</span>}
@@ -779,7 +805,11 @@ const CreateStore = () => {
                   {/* E-COMMERCE YES / NO */}
                   {featureCatalog.online_store && (
                     <fieldset
-                      style={{ ...fieldsetStyle, width: "100%", marginTop: "20px" }}
+                      style={{
+                        ...fieldsetStyle,
+                        width: "100%",
+                        marginTop: "20px",
+                      }}
                     >
                       <div
                         style={{
@@ -861,7 +891,13 @@ const CreateStore = () => {
                   )}
 
                   {/* FEATURES */}
-                  <fieldset style={{ ...fieldsetStyle, width: "100%", marginTop: "20px" }}>
+                  <fieldset
+                    style={{
+                      ...fieldsetStyle,
+                      width: "100%",
+                      marginTop: "20px",
+                    }}
+                  >
                     <div style={columnStyle}>
                       <div
                         style={{
@@ -1016,7 +1052,10 @@ const CreateStore = () => {
                     </div>
                   </fieldset>
 
-                  <div className="bot" style={{ width: "100%", marginTop: "20px" }}>
+                  <div
+                    className="bot"
+                    style={{ width: "100%", marginTop: "20px" }}
+                  >
                     <button
                       className="tf-button w208"
                       type="submit"

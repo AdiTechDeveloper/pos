@@ -6,6 +6,7 @@ import * as Yup from "yup";
 import Layout from "./layout";
 import { toast } from "react-toastify";
 import ProductForm from "./ProductForm";
+import ProductSearchSelect from "./ProductSearchSelect";
 import { useAppData } from "../context/AppDataContext";
 import FormikDatePicker from "./FormikDatePicker";
 import { hasFeature } from "../utils/hasFeature";
@@ -541,7 +542,50 @@ const toISODate = (value) => {
   }
   return `${y}-${pad(mo)}-${pad(d)}`;
 };
+const normalizeExpiryDate = (value) => {
+  if (!value) return "";
 
+  const s = String(value).trim().replace(/\./g, "/");
+
+  // Existing full date formats: YYYY-MM-DD / DD-MM-YYYY
+  const fullDate = toISODate(s);
+  if (fullDate) return fullDate;
+
+  // MM/YY or MM/YYYY
+  const monthYear = s.match(/^(\d{1,2})[-/](\d{2}|\d{4})$/);
+
+  if (monthYear) {
+    const month = Number(monthYear[1]);
+    let year = Number(monthYear[2]);
+
+    if (year < 100) year += 2000;
+
+    if (month >= 1 && month <= 12) {
+      return `${year}-${pad(month)}-01`;
+    }
+  }
+
+  // DD-MM-YY or DD/MM/YY
+  const shortDate = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2})$/);
+
+  if (shortDate) {
+    const day = Number(shortDate[1]);
+    const month = Number(shortDate[2]);
+    const year = 2000 + Number(shortDate[3]);
+
+    const date = new Date(year, month - 1, day);
+
+    if (
+      date.getFullYear() === year &&
+      date.getMonth() === month - 1 &&
+      date.getDate() === day
+    ) {
+      return `${year}-${pad(month)}-${pad(day)}`;
+    }
+  }
+
+  return "";
+};
 const num = (v) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
@@ -733,6 +777,28 @@ const CreateEditPurchaseBill = () => {
   const branches = appData?.branches || [];
   const suppliers = appData?.suppliers || [];
   const products = appData?.purchaseProducts || [];
+
+  // Cache of products picked via search / AI scan / newly created / bill's own products.
+  // appData.purchaseProducts sirf pehla page (50) hai, isliye baaki sab yahan cache hote hain.
+  const [aiMatchedProducts, setAiMatchedProducts] = useState([]);
+
+  const cacheProducts = (list) => {
+    const valid = (list || []).filter((p) => p?.id != null);
+    if (!valid.length) return;
+    setAiMatchedProducts((previous) => {
+      const byId = new Map(previous.map((p) => [String(p.id), p]));
+      valid.forEach((p) => byId.set(String(p.id), p));
+      return Array.from(byId.values());
+    });
+  };
+
+  const availablePurchaseProducts = useMemo(() => {
+    const byId = new Map();
+    [...products, ...aiMatchedProducts].forEach((product) => {
+      if (product?.id != null) byId.set(String(product.id), product);
+    });
+    return Array.from(byId.values());
+  }, [products, aiMatchedProducts]);
   const gstRates = appData?.gstRates || [];
   const [supplierId, setSupplierId] = useState("");
   const [barcode, setBarcode] = useState("");
@@ -792,6 +858,10 @@ const CreateEditPurchaseBill = () => {
 
     setSupplierId(bill.supplier_id?.toString() || "");
     setIsBillLost(Number(bill.is_lost) === 1);
+
+    // Bill ke products ko cache me daalo, taaki 50 ke bahar wale products ka
+    // naam / sale_type / pack info edit mode me bhi dikhe.
+    cacheProducts((bill.lines || []).map((l) => l.product));
 
     setInitialValues({
       branch_id: bill.branch_id?.toString() || "",
@@ -899,7 +969,7 @@ const CreateEditPurchaseBill = () => {
       .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
   const findProduct = (productId) =>
-    products.find((p) => String(p.id) === String(productId));
+    availablePurchaseProducts.find((p) => String(p.id) === String(productId));
 
   /* ---------- totals (render + validation dono yahi use karte hain) ---------- */
   const calcGrandTotal = (values) =>
@@ -1071,7 +1141,7 @@ const CreateEditPurchaseBill = () => {
               .nullable()
               .transform((value) => value?.trim() || "")
               .matches(
-                /^$|^\d{4}$|^\d{6}$|^\d{8}$/,
+                /^$|^\d{4}$|^$|^\d{5}$|^$|^\d{6}$|^\d{7}$|^\d{8}$/,
                 "HSN must be 4, 6 or 8 digits",
               ),
 
@@ -1512,12 +1582,45 @@ const CreateEditPurchaseBill = () => {
         setFieldValue("tax_type", bill.tax_type);
       }
 
-      // Map AI product names to existing products and GST rates.
-      const mappedLines = bill.lines.map((item) => {
-        const productMatch = products.find(
-          (product) =>
-            normalizeName(product.name) === normalizeName(item.product_name),
+      // Search the complete store product catalogue on the backend in one request.
+      const matchResponse = await axios.post(
+        `${BASE_URL}/api/products/match-for-purchase`,
+        {
+          lines: bill.lines.map((item, index) => ({
+            line_index: index,
+            product_name: item.product_name || "",
+            sku: item.sku || "",
+            barcode: item.barcode || "",
+            salt_composition: item.salt_composition || "",
+            manufacturer: item.manufacturer || "",
+          })),
+        },
+        {
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${user_data.token}`,
+          },
+          timeout: 60000,
+        },
+      );
+
+      const matchResults = Array.isArray(matchResponse?.data?.data)
+        ? matchResponse.data.data
+        : [];
+
+      // Keep all returned candidates available in the product dropdown,
+      // including products that were not in the initially loaded first page.
+      const returnedProducts = matchResults.flatMap((result) => [
+        ...(result?.matched_product ? [result.matched_product] : []),
+        ...(Array.isArray(result?.candidates) ? result.candidates : []),
+      ]);
+      cacheProducts(returnedProducts);
+
+      const mappedLines = bill.lines.map((item, index) => {
+        const matchResult = matchResults.find(
+          (result) => Number(result.line_index) === index,
         );
+        const productMatch = matchResult?.matched_product || null;
 
         const gstMatch = gstRates.find(
           (gst) => Number(gst.rate) === Number(item.gst_rate_percent),
@@ -1542,7 +1645,7 @@ const CreateEditPurchaseBill = () => {
           batch_no: sanitizers.batch(item.batch_no || ""),
           // Avoid saving a potentially hallucinated expiry day.
           // Verify the original invoice and enter expiry manually.
-          expiry_date: "",
+          expiry_date: normalizeExpiryDate(item.expiry_date),
           is_opening: false,
         };
       });
@@ -1607,6 +1710,9 @@ const CreateEditPurchaseBill = () => {
         toast.error("Invalid product data received from server");
         return;
       }
+
+      // Scanned product ko cache me daalo (50 ke bahar ka ho sakta hai)
+      cacheProducts([product]);
 
       const inventory =
         response.data.batches?.find((b) => b.batch_barcode === barcode) || {};
@@ -1987,27 +2093,24 @@ const CreateEditPurchaseBill = () => {
                                       </small>
                                       <Field name={`lines.${index}.product_id`}>
                                         {({ field, form }) => (
-                                          <select
-                                            {...field}
-                                            onChange={(e) => {
-                                              const value = e.target.value;
-                                              if (value === "add_new") {
-                                                setShowProductModal(true);
-                                                setActiveRowIndex(index);
-                                                return;
-                                              }
+                                          <ProductSearchSelect
+                                            value={field.value}
+                                            selectedProduct={lineProduct}
+                                            onAddNew={() => {
+                                              setShowProductModal(true);
+                                              setActiveRowIndex(index);
+                                            }}
+                                            onSelect={(selectedProduct) => {
+                                              // selected product ko cache me daalo taaki
+                                              // findProduct() ise dhundh sake
+                                              cacheProducts([selectedProduct]);
+
                                               form.setFieldValue(
                                                 field.name,
-                                                value,
+                                                String(selectedProduct.id),
                                               );
 
-                                              const selectedProduct =
-                                                products.find(
-                                                  (p) =>
-                                                    p.id.toString() === value,
-                                                );
                                               if (
-                                                selectedProduct &&
                                                 selectedProduct.sale_type ===
                                                 "weight" &&
                                                 selectedProduct.price_per_kg
@@ -2018,18 +2121,7 @@ const CreateEditPurchaseBill = () => {
                                                 );
                                               }
                                             }}
-                                          >
-                                            <option value="">Select</option>
-                                            <option value="add_new">
-                                              + Add New Product
-                                            </option>
-                                            {products.map((p) => (
-                                              <option key={p.id} value={p.id}>
-                                                {p.name}
-                                              </option>
-                                            ))}
-
-                                          </select>
+                                          />
                                         )}
                                       </Field>
                                       <ErrorMessage
@@ -2663,8 +2755,8 @@ const CreateEditPurchaseBill = () => {
                 <div className="pb-modal-body">
                   <ProductForm
                     onSuccess={async (product) => {
-                      appData?.invalidate("purchaseProducts");
-                      await appData?.loadPurchaseProducts();
+                      // Naya product seedha cache me, dobara list load karne ki zaroorat nahi
+                      cacheProducts([product]);
 
                       if (formikRef.current && activeRowIndex !== null) {
                         formikRef.current.setFieldValue(
