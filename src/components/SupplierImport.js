@@ -1,4 +1,3 @@
-
 import React, { useRef, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
@@ -208,8 +207,12 @@ export default function SupplierImport({ onImported }) {
         1) Download the template.<br /> 2) Fill in the supplier
         details. (The <b>name</b> and <b>state</b> fields are
         required. If a valid GSTIN is provided, the state will
-        be detected automatically)<br /> 3) Upload the complete
-        file , You can import up to <b>2,000</b>  suppliers at a time.
+        be detected automatically)<br /> 3) The payment-term
+        columns (<b>credit_days</b>, <b>credit_limit</b>,{" "}
+        <b>payment_terms</b>) are <b>optional</b>. Leave them blank
+        and add them later by editing the supplier, or fill them in now.<br />{" "}
+        4) Upload the completed file. You can import up to{" "}
+        <b>2,000</b> suppliers at a time.
       </p>
 
       <div style={styles.row}>

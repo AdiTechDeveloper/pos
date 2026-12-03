@@ -78,6 +78,8 @@ import ChangePassword from "./components/ChangePassword";
 import customer from "./components/customer";
 import AiInsights from "./components/AiInsights";
 import SupplierTracking from "./components/reports/SuplierTracking";
+import SupplierProfile from "./components/SupplierProfile";
+import SupplierCompare from "./components/SupplierCompare";
 import PrescriptionRegister from "./components/reports/pharmacy/PrescriptionRegister";
 
 import CustomerPortalLogin from "./components/CustomerPortalLogin";
@@ -593,6 +595,19 @@ const router = createBrowserRouter(
             Component={SupplierTracking}
             requiredFeature="reports_suplier"
           />
+        }
+      />
+
+      <Route
+        path="/suppliers/profile/:id"
+        element={
+          <Protected Component={SupplierProfile} requiredFeature="suppliers" />
+        }
+      />
+      <Route
+        path="/suppliers/compare"
+        element={
+          <Protected Component={SupplierCompare} requiredFeature="suppliers" />
         }
       />
 
