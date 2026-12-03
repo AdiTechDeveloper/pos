@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import {
   ChevronLeft,
@@ -6,6 +6,7 @@ import {
   Lock,
   ChevronDown,
   QrCode,
+  LoaderCircle,
   Banknote,
   Smartphone,
   SplitSquareHorizontal,
@@ -51,6 +52,8 @@ export default function PaymentModal({
   );
   const [customerDue, setCustomerDue] = useState(0);
   const [loadingCustomer, setLoadingCustomer] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
   const [mobileError, setMobileError] = useState("");
   const [nameError, setNameError] = useState("");
   const [walletBalance, setWalletBalance] = useState(0);
@@ -297,7 +300,9 @@ export default function PaymentModal({
     setPaymentType(type);
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
+    if (isSubmittingRef.current) return;
+
     let payments = [];
     let customer = null;
 
@@ -442,12 +447,19 @@ export default function PaymentModal({
       }
     }
 
-    onConfirm({
-      payments,
-      payment_type: apiPaymentType,
-      customer,
-      points_redeemed: pointsApplied,
-    });
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+    try {
+      await onConfirm({
+        payments,
+        payment_type: apiPaymentType,
+        customer,
+        points_redeemed: pointsApplied,
+      });
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const isConfirmDisabled =
@@ -1191,16 +1203,20 @@ export default function PaymentModal({
                 </button>
                 <button
                   type="button"
-                  disabled={isConfirmDisabled}
+                  disabled={isConfirmDisabled || isSubmitting}
                   onClick={handleConfirm}
                   className={`px-7 py-3.5 rounded-xl text-xl font-bold text-white flex items-center gap-2 transition-colors ${
-                    isConfirmDisabled
+                    isConfirmDisabled || isSubmitting
                       ? "bg-slate-300 cursor-not-allowed"
                       : "bg-blue-600 hover:bg-blue-700 cursor-pointer"
                   }`}
                 >
-                  <QrCode size={18} />
-                  Confirm payment
+                  {isSubmitting ? (
+                    <LoaderCircle size={18} className="animate-spin" />
+                  ) : (
+                    <QrCode size={18} />
+                  )}
+                  {isSubmitting ? "Processing..." : "Confirm payment"}
                 </button>
               </div>
             </div>
