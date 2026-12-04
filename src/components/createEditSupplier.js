@@ -26,6 +26,9 @@ const CreateEditSupplier = () => {
     contact: "",
     address: "",
     state: "",
+    credit_days: "",
+    credit_limit: "",
+    payment_terms: "",
   });
 
   const loadSupplierData = () => {
@@ -37,6 +40,9 @@ const CreateEditSupplier = () => {
         contact: incomingSupplier.contact,
         address: incomingSupplier.address,
         state: incomingSupplier.state,
+        credit_days: incomingSupplier.credit_days ?? "",
+        credit_limit: incomingSupplier.credit_limit ?? "",
+        payment_terms: incomingSupplier.payment_terms ?? "",
       });
     }
   };
@@ -72,6 +78,20 @@ const CreateEditSupplier = () => {
       .max(255, "Address cannot exceed 255 characters"),
 
     state: Yup.string().required("State is required"),
+
+    credit_days: Yup.number()
+      .transform((v, orig) => (orig === "" || orig === null ? null : v))
+      .nullable()
+      .integer("Credit days must be a whole number")
+      .min(0, "Cannot be negative")
+      .max(365, "Maximum 365 days"),
+
+    credit_limit: Yup.number()
+      .transform((v, orig) => (orig === "" || orig === null ? null : v))
+      .nullable()
+      .min(0, "Cannot be negative"),
+
+    payment_terms: Yup.string().nullable().max(255, "Maximum 255 characters"),
   });
 
   const handleSubmit = async (values) => {
@@ -285,6 +305,39 @@ const CreateEditSupplier = () => {
                           className="error-text"
                           component="div"
                         />
+                      </div>
+                    </fieldset>
+                  </div>
+
+                  <div className="row mb-12">
+                    <fieldset className="col-md-3">
+                      <div className="body-title">Credit Period (optional)</div>
+                      <div className="body-content">
+                        <Field as="select" name="credit_days" className="mb-5">
+                          <option value="">Not set</option>
+                          <option value="0">Immediate / Cash</option>
+                          <option value="7">7 days</option>
+                          <option value="15">15 days</option>
+                          <option value="30">30 days (1 month)</option>
+                          <option value="45">45 days</option>
+                          <option value="60">60 days (2 months)</option>
+                          <option value="90">90 days (3 months)</option>
+                        </Field>
+                        <ErrorMessage name="credit_days" className="error-text" component="div" />
+                      </div>
+                    </fieldset>
+                    <fieldset className="col-md-3">
+                      <div className="body-title">Credit Limit (Rs., optional)</div>
+                      <div className="body-content">
+                        <Field type="number" min="0" name="credit_limit" className="mb-5" placeholder="Maximum credit allowed (optional)" />
+                        <ErrorMessage name="credit_limit" className="error-text" component="div" />
+                      </div>
+                    </fieldset>
+                    <fieldset className="col-md-4">
+                      <div className="body-title">Payment Terms Note (optional)</div>
+                      <div className="body-content">
+                        <Field type="text" name="payment_terms" maxLength={255} className="mb-5" placeholder="e.g. 2% discount if paid within 10 days" />
+                        <ErrorMessage name="payment_terms" className="error-text" component="div" />
                       </div>
                     </fieldset>
                   </div>

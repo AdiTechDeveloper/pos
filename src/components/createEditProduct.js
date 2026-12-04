@@ -1009,7 +1009,7 @@ const CreateEditProduct = () => {
                         </fieldset>
 
                         <fieldset className="col-md-3">
-                          <div className="body-title">Salt / Composition</div>
+                          <div className="body-title">Salt / Composition(Substitute)</div>
                           <div className="body-content">
                             <Field
                               type="text"

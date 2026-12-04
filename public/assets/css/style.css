@@ -3213,10 +3213,10 @@ select.h40 {
   -o-transition: all 0.3s ease;
   transition: all 0.3s ease;
 }
-.layout-wrap .section-content-right .main-content .main-content-inner {
+/* .layout-wrap .section-content-right .main-content .main-content-inner {
   padding: 30px;
   flex-grow: 1;
-}
+} */
 .layout-wrap .section-content-right .main-content .main-content-inner .main-content-wrap {
   width: 100%;
   margin: auto;

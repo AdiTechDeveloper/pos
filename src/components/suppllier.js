@@ -79,6 +79,11 @@ const supplierBill = appData?.suppliers || [];
       selector: (row) => row.name,
       sortable: true,
       wrap: true,
+      cell: (row) => (
+        <Link to={`/suppliers/profile/${row.id}`} style={{ fontWeight: 600 }}>
+          {row.name}
+        </Link>
+      ),
     },
     {
       name: "GstIn",
@@ -105,9 +110,44 @@ const supplierBill = appData?.suppliers || [];
       wrap: true,
     },
     {
+      name: "Credit Days",
+      selector: (row) => row.credit_days,
+      sortable: true,
+      width: "120px",
+      format: (row) =>
+        row.credit_days === null || row.credit_days === undefined
+          ? "-"
+          : row.credit_days === 0
+            ? "Immediate"
+            : `${row.credit_days} days`,
+    },
+    {
+      name: "Total Purchase",
+      selector: (row) => Number(row.total_purchase || 0),
+      sortable: true,
+      right: true,
+      format: (row) => `₹${Number(row.total_purchase || 0).toLocaleString("en-IN")}`,
+    },
+    {
+      name: "Outstanding",
+      selector: (row) => Number(row.outstanding_due || 0),
+      sortable: true,
+      right: true,
+      cell: (row) => (
+        <b style={{ color: Number(row.outstanding_due) > 0 ? "#991b1b" : "#166534" }}>
+          ₹{Number(row.outstanding_due || 0).toLocaleString("en-IN")}
+        </b>
+      ),
+    },
+    {
       name: "Action",
       cell: (row) => (
         <div className="list-icon-function">
+          <div className="item eye">
+            <Link title="Profile" to={`/suppliers/profile/${row.id}`}>
+              <i className="icon-eye"></i>
+            </Link>
+          </div>
           <div className="item edit">
             <Link
             title="Edit"
@@ -259,13 +299,18 @@ const supplierBill = appData?.suppliers || [];
                 </form>
               </div>
 
-              <Link
-                className="tf-button style-1 w208"
-                to="/create-suppliers"
-                onClick={handleCreateSupplier}
-              >
-                <i className="icon-plus"></i>Add new
-              </Link>
+              <div style={{ display: "flex", gap: 10 }}>
+                <Link className="tf-button style-1 w208" to="/suppliers/compare">
+                  Compare Suppliers
+                </Link>
+                <Link
+                  className="tf-button style-1 w208"
+                  to="/create-suppliers"
+                  onClick={handleCreateSupplier}
+                >
+                  <i className="icon-plus"></i>Add new
+                </Link>
+              </div>
             </div>
 
             <DataTable
