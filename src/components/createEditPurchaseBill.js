@@ -1049,7 +1049,7 @@ const CreateEditPurchaseBill = () => {
         .required("Select a tax billing type"),
 
       settlement_amount: numField("Settlement amount", {
-        required: true,
+        required: false,
         max: MAX_MONEY,
         decimals: 2,
       }),
