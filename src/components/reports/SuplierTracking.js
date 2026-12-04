@@ -506,12 +506,12 @@ export default function SupplierTracking() {
                 All Suppliers
               </h3>
 
-              <p className="text-xl text-gray-400 mb-3">
+              <p className="text-2xl text-gray-400 mb-3">
                 Supplier payment status
               </p>
 
               {/* PAYMENT STATUS LEGEND */}
-              <div className="flex flex-wrap gap-3 text-xs text-gray-500 mb-3">
+              <div className="flex flex-wrap gap-3 text-xl text-gray-500 mb-3">
                 <span className="flex items-center gap-1">
                   <span className="w-2.5 h-2.5 rounded-full bg-green-600" />
                   Paid
