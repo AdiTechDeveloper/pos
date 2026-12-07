@@ -1397,7 +1397,7 @@ export default function OnlineStoreSettings() {
 
                   <Card title="Store details" hint="Shown to customers on the online store.">
                     <StoreLogoUpload storeName={storeName} />
-                    <div className="ovx-grid2">
+                    <div className="ovx-grid4">
                       <Field
                         label="Display name"
                         hint="Leave empty to use your store name."
