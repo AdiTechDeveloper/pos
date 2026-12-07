@@ -27,10 +27,10 @@ const rupee = (v) =>
 const fmtDate = (d) =>
   d
     ? new Date(d).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      })
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    })
     : "-";
 
 const creditLabel = (days) =>
@@ -58,9 +58,8 @@ const Pill = ({ tone = "neutral", children }) => (
 
 const Txt = ({ children, strong, muted, style }) => (
   <span
-    className={`text-xl ${
-      strong ? "font-semibold text-gray-900" : muted ? "text-gray-400" : "text-gray-700"
-    }`}
+    className={`text-xl ${strong ? "font-semibold text-gray-900" : muted ? "text-gray-400" : "text-gray-700"
+      }`}
     style={style}
   >
     {children}
@@ -68,13 +67,53 @@ const Txt = ({ children, strong, muted, style }) => (
 );
 
 const tableStyles = {
+  table: {
+    style: {
+      backgroundColor: "#FFFFFF",
+    },
+  },
+  headRow: {
+    style: {
+      minHeight: "62px",
+      backgroundColor: "#F8FAFC",
+      borderBottom: "1px solid #E2E8F0",
+    },
+  },
   headCells: {
     style: {
-      fontWeight: 600,
-      fontSize: "12px",
+      fontWeight: 700,
+      fontSize: "15px",
       textTransform: "uppercase",
-      color: "#6B7280",
-      backgroundColor: "#F9FAFB",
+      color: "#475569",
+      paddingLeft: "20px",
+      paddingRight: "20px",
+    },
+  },
+  rows: {
+    style: {
+      minHeight: "76px",
+      fontSize: "17px",
+      color: "#1F2937",
+      borderBottom: "1px solid #E5E7EB",
+    },
+    highlightOnHoverStyle: {
+      backgroundColor: "#F8FAFC",
+      transition: "background-color 0.2s ease",
+    },
+  },
+  cells: {
+    style: {
+      paddingLeft: "20px",
+      paddingRight: "20px",
+      paddingTop: "12px",
+      paddingBottom: "12px",
+    },
+  },
+  pagination: {
+    style: {
+      minHeight: "64px",
+      fontSize: "15px",
+      color: "#64748B",
     },
   },
 };
@@ -88,48 +127,67 @@ const pageProps = {
   customStyles: tableStyles,
 };
 
-const KpiCard = ({ icon: Icon, tone, label, value, sub }) => {
-  const tones = {
-    blue: { bg: "#EFF6FF", fg: "#2563EB" },
-    green: { bg: "#ECFDF5", fg: "#059669" },
-    rose: { bg: "#FFF1F2", fg: "#E11D48" },
-    amber: { bg: "#FFFBEB", fg: "#D97706" },
-  }[tone];
+const KpiCard = ({
+  icon: Icon,
+  tone,
+  label,
+  value,
+  sub,
+  className = "",
+}) => {
+  const colors = {
+    blue: {
+      bg: "bg-blue-50",
+      icon: "text-blue-600",
+      iconBg: "bg-blue-100",
+      value: "text-blue-700",
+    },
+    amber: {
+      bg: "bg-amber-50",
+      icon: "text-amber-600",
+      iconBg: "bg-amber-100",
+      value: "text-amber-700",
+    },
+    green: {
+      bg: "bg-emerald-50",
+      icon: "text-emerald-600",
+      iconBg: "bg-emerald-100",
+      value: "text-emerald-700",
+    },
+    rose: {
+      bg: "bg-rose-50",
+      icon: "text-rose-600",
+      iconBg: "bg-rose-100",
+      value: "text-rose-700",
+    },
+  };
+
+  const color = colors[tone] || colors.blue;
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center gap-4">
+    <div
+      className={`${color.bg} rounded-2xl p-7 shadow-lg min-h-[80px] flex items-center gap-5 border border-white/80 ${className}`}
+    >
       <div
-        style={{
-          width: 46,
-          height: 46,
-          borderRadius: 14,
-          background: tones.bg,
-          color: tones.fg,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
-        }}
+        className={`${color.iconBg} ${color.icon} w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 shadow-sm`}
       >
-        <Icon size={22} />
+        <Icon size={32} strokeWidth={2.2} />
       </div>
-      <div style={{ minWidth: 0 }}>
-        <div className="text-xl text-gray-500">{label}</div>
-        <div
-          style={{
-            fontSize: 20,
-            fontWeight: 800,
-            color: "#111827",
-            lineHeight: 1.25,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
-          title={typeof value === "string" ? value : undefined}
-        >
+
+      <div className="min-w-0 flex-1">
+        <p className="text-xl font-semibold text-gray-600 mb-2 leading-snug">
+          {label}
+        </p>
+
+        <h3 className={`text-3xl font-extrabold ${color.value} break-words leading-tight`}>
           {value}
-        </div>
-        {sub && <div className="text-xl text-gray-400">{sub}</div>}
+        </h3>
+
+        {sub && (
+          <p className="text-xl font-medium text-gray-500 mt-2 leading-relaxed">
+            {sub}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -323,9 +381,9 @@ export default function SupplierCompare() {
           mode === "head"
             ? { supplier_ids: [supA, supB], common_only: 1 }
             : {
-                ...(debounced ? { search: debounced } : {}),
-                ...(commonOnly ? { common_only: 1 } : {}),
-              };
+              ...(debounced ? { search: debounced } : {}),
+              ...(commonOnly ? { common_only: 1 } : {}),
+            };
 
         const res = await axios.get(
           `${BASE_URL}/api/suppliers/rate-comparison`,
@@ -639,9 +697,9 @@ export default function SupplierCompare() {
       wrap: true,
       cell: (r) => (
         <div>
-          <Txt strong>{r.name}</Txt>
+          <span className="text-lg font-bold text-gray-900">{r.name}</span>
           <div>
-            <Txt muted>{r.sku}</Txt>
+            <span className="text-sm font-medium text-gray-400">{r.sku}</span>
           </div>
         </div>
       ),
@@ -652,19 +710,25 @@ export default function SupplierCompare() {
       sortable: true,
       right: true,
       cell: (r) => (
-        <div style={{ textAlign: "right" }}>
+        <div className="text-right py-2">
           <span
-            className="text-xl"
-            style={{
-              fontWeight: r.diff < 0 ? 800 : 500,
-              color: r.diff < 0 ? "#059669" : "#374151",
-            }}
+            className={`text-2xl ${r.diff < 0
+              ? "font-extrabold text-emerald-600"
+              : "font-bold text-gray-800"
+              }`}
           >
             {rupee(r.aRate)}
           </span>
-          <div>
-            <Txt muted>{fmtDate(r.aDate)}</Txt>
+
+          <div className="text-base font-medium text-gray-500 mt-2">
+            {fmtDate(r.aDate)}
           </div>
+
+          {r.diff < 0 && (
+            <span className="inline-block mt-2 text-sm font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full">
+              Best Price
+            </span>
+          )}
         </div>
       ),
     },
@@ -674,19 +738,25 @@ export default function SupplierCompare() {
       sortable: true,
       right: true,
       cell: (r) => (
-        <div style={{ textAlign: "right" }}>
+        <div className="text-right py-2">
           <span
-            className="text-xl"
-            style={{
-              fontWeight: r.diff > 0 ? 800 : 500,
-              color: r.diff > 0 ? "#059669" : "#374151",
-            }}
+            className={`text-2xl ${r.diff > 0
+                ? "font-extrabold text-emerald-600"
+                : "font-bold text-gray-800"
+              }`}
           >
             {rupee(r.bRate)}
           </span>
-          <div>
-            <Txt muted>{fmtDate(r.bDate)}</Txt>
+
+          <div className="text-base font-medium text-gray-500 mt-2">
+            {fmtDate(r.bDate)}
           </div>
+
+          {r.diff > 0 && (
+            <span className="inline-block mt-2 text-sm font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full">
+              Best Price
+            </span>
+          )}
         </div>
       ),
     },
@@ -715,9 +785,9 @@ export default function SupplierCompare() {
         Math.abs(r.diff) < 0.005 ? (
           <Txt muted>-</Txt>
         ) : (
-          <Txt strong>
+          <span className="text-lg font-extrabold text-gray-900">
             {rupee(Math.abs(r.diff))} ({r.pct.toFixed(1)}%)
-          </Txt>
+          </span>
         ),
     },
   ];
@@ -727,21 +797,18 @@ export default function SupplierCompare() {
     <button
       type="button"
       onClick={() => setMode(key)}
-      className="flex items-center gap-2 px-4 py-2 rounded-lg text-xl font-semibold transition-colors"
-      style={{
-        background: mode === key ? "#2f63f6" : "transparent",
-        color: mode === key ? "#fff" : "#4B5563",
-        border: "none",
-        cursor: "pointer",
-      }}
+      className={`flex items-center gap-3 px-6 py-4 rounded-xl text-2xl font-bold transition-all duration-200 ${mode === key
+        ? "bg-blue-600 text-white shadow-lg shadow-blue-200"
+        : "bg-white text-gray-600 hover:bg-blue-50 hover:text-blue-700"
+        }`}
     >
-      <Icon size={16} />
+      <Icon size={22} strokeWidth={2.2} />
       {label}
     </button>
   );
 
   const selectCls =
-    "border border-gray-300 rounded-lg px-3 py-2 text-xl bg-white w-full";
+    "border border-gray-300 rounded-xl px-5 py-4 text-2xl font-semibold text-gray-800 bg-white w-full outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100 transition-all shadow-sm";
 
   return (
     <Layout>
@@ -762,7 +829,7 @@ export default function SupplierCompare() {
               <div>
                 <h3
                   style={{
-                    fontSize: "24px",
+                    fontSize: "28px",
                     fontWeight: 800,
                     color: "#111827",
                     margin: 0,
@@ -773,7 +840,7 @@ export default function SupplierCompare() {
                 </h3>
                 <p
                   style={{
-                    fontSize: "13px",
+                    fontSize: "15px",
                     color: "#6b7280",
                     margin: "2px 0 0 0",
                   }}
@@ -807,7 +874,7 @@ export default function SupplierCompare() {
           </div>
 
           {/* Tabs */}
-          <div className="inline-flex bg-white border border-gray-100 shadow-sm rounded-xl p-1 gap-1 mb-6 flex-wrap">
+          <div className="inline-flex bg-white border border-gray-100 shadow-md rounded-2xl p-3 gap-2 mb-10 flex-wrap">
             {tab("overview", "All Suppliers", Users)}
             {tab("product", "Product Wise", Package)}
             {tab("head", "Supplier vs Supplier", ArrowLeftRight)}
@@ -822,6 +889,7 @@ export default function SupplierCompare() {
                   tone="blue"
                   label="Total Suppliers"
                   value={suppliers.length}
+                  className="text-3xl "
                 />
                 <KpiCard
                   icon={Scale}
@@ -946,17 +1014,10 @@ export default function SupplierCompare() {
           {/* ───────── Supplier vs Supplier ───────── */}
           {mode === "head" && (
             <>
-              <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-6">
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr auto 1fr",
-                    gap: 16,
-                    alignItems: "end",
-                  }}
-                >
+              <div className="bg-white rounded-2xl border border-gray-100 shadow-md p-8 mb-5">
+                <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-6 items-end">
                   <div>
-                    <div className="text-xl text-gray-500 mb-1">Supplier A</div>
+                    <div className="text-2xl font-bold text-gray-700 mb-3">Supplier A</div>
                     <select
                       value={supA}
                       onChange={(e) => setSupA(e.target.value)}
@@ -972,24 +1033,11 @@ export default function SupplierCompare() {
                         ))}
                     </select>
                   </div>
-                  <div
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 999,
-                      background: "#EFF6FF",
-                      color: "#2563EB",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontWeight: 800,
-                      fontSize: 13,
-                    }}
-                  >
+                  <div className="w-16 h-16 rounded-full bg-blue-50 text-blue-700 border-4 border-blue-100 flex items-center justify-center font-extrabold text-xl shadow-sm mx-auto">
                     VS
                   </div>
                   <div>
-                    <div className="text-xl text-gray-500 mb-1">Supplier B</div>
+                    <div className="text-2xl font-bold text-gray-700 mb-3">Supplier B</div>
                     <select
                       value={supB}
                       onChange={(e) => setSupB(e.target.value)}
@@ -1009,13 +1057,13 @@ export default function SupplierCompare() {
               </div>
 
               {!supA || !supB ? (
-                <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-10 text-xl text-center text-gray-400 mb-50">
+                <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-12 text-2xl font-medium text-center text-gray-500 mb-50 mt-5">
                   Select two suppliers to compare the products they both supply.
                 </div>
               ) : (
                 head && (
                   <>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-7 mt-5">
                       {[
                         [supA, head.aWins],
                         [supB, head.bWins],
@@ -1038,7 +1086,7 @@ export default function SupplierCompare() {
                       />
                     </div>
 
-                    <div className="wg-box mb-50">
+                    <div className="bg-white rounded-2xl border border-gray-100 shadow-md p-6 mb-50 overflow-hidden">
                       <DataTable
                         columns={headColumns}
                         data={head.rows}
