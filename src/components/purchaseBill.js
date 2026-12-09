@@ -57,6 +57,10 @@ const PurchaseBill = () => {
     localStorage.setItem("purchase_bills_create", null);
   };
 
+  // Only the store admin can edit purchase bills
+  const isAdmin =
+    JSON.parse(localStorage.getItem("user_detail"))?.user?.role === "admin";
+
   const handleEdit = (row) => {
     localStorage.setItem("purchase_bills_create", JSON.stringify(row));
   };
@@ -103,17 +107,27 @@ const PurchaseBill = () => {
     // },
     {
       name: "Action",
-      width: "120px",
+      width: "140px",
       cell: (row) => (
         <div className="list-icon-function">
-          <span className="item edit mr-10" title="Edit">
+          <span className="item eye mr-10" title="View">
             <Link
-              to={`/purchase-bill/edit/${row.id}`}
+              to={`/purchase-bill/view/${row.id}`}
               onClick={() => handleEdit(row)}
             >
-              <i className="icon-edit-3" />
+              <i className="icon-eye" />
             </Link>
           </span>
+          {isAdmin && (
+            <span className="item edit mr-10" title="Edit">
+              <Link
+                to={`/purchase-bill/edit/${row.id}`}
+                onClick={() => handleEdit(row)}
+              >
+                <i className="icon-edit-3" />
+              </Link>
+            </span>
+          )}
           {/* <span
             className="item trash"
             title="Delete"

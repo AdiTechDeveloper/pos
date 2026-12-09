@@ -86,6 +86,7 @@ import CustomerPortalLogin from "./components/CustomerPortalLogin";
 import Expenses from "./components/Expenses";
 import OnlineOrders from "./components/OnlineOrders";
 import OnlineStoreSettings from "./components/OnlineStoreSettings";
+import DailyReportSettings from "./components/DailyReportSettings";
 import DeliveryOrders from "./components/DeliveryOrders";
 import DeliveryRoute from "./routes/DeliveryRoute";
 
@@ -150,6 +151,15 @@ const router = createBrowserRouter(
         path="/online-orders"
         element={
           <Protected Component={OnlineOrders} requiredFeature="online_store" />
+        }
+      />
+      <Route
+        path="/reports/daily-report-whatsapp"
+        element={
+          <Protected
+            Component={DailyReportSettings}
+            requiredFeature="daily_report"
+          />
         }
       />
       <Route
@@ -303,6 +313,16 @@ const router = createBrowserRouter(
 
       <Route
         path="/create-purchase-bill"
+        element={
+          <Protected
+            Component={CreateEditPurchaseBill}
+            requiredFeature="purchase_bills"
+          />
+        }
+      />
+
+      <Route
+        path="/purchase-bill/view/:id"
         element={
           <Protected
             Component={CreateEditPurchaseBill}

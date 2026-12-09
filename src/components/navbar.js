@@ -121,6 +121,11 @@ const Navbar = () => {
       path: "/supplier-tracking",
       feature: "reports_suplier",
     },
+    {
+      name: "Daily WhatsApp Report",
+      path: "/reports/daily-report-whatsapp",
+      feature: "daily_report",
+    },
   ];
 
   const visibleReportLinks = reportLinks.filter(

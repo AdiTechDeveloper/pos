@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useMemo } from "react";
 import axios from "axios";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { Formik, Form, Field, ErrorMessage, FieldArray, useField, useFormikContext } from "formik";
 import * as Yup from "yup";
 import Layout from "./layout";
@@ -829,6 +829,20 @@ const CreateEditPurchaseBill = () => {
     }
   }, [store_purchase_bill]);
   const isEdit = Boolean(id);
+
+  // /purchase-bill/view/:id opens the same screen read-only (admin and manager).
+  // Only the store admin can open the edit screen (also blocks opening the URL directly).
+  const routerLocation = useLocation();
+  const isView = isEdit && routerLocation.pathname.includes("/purchase-bill/view/");
+  const isAdminUser =
+    JSON.parse(localStorage.getItem("user_detail"))?.user?.role === "admin";
+  useEffect(() => {
+    if (isEdit && !isView && !isAdminUser) {
+      toast.error("Only the admin can edit purchase bills.");
+      navigate("/purchase-bill", { replace: true });
+    }
+    // eslint-disable-next-line
+  }, []);
   const isPharmacy = hasFeature("pharmacy");
   const showBatch = isPharmacy || hasFeature("batch_entry");
 
@@ -1049,7 +1063,7 @@ const CreateEditPurchaseBill = () => {
         .required("Select a tax billing type"),
 
       settlement_amount: numField("Settlement amount", {
-        required: false,
+        required: true,
         max: MAX_MONEY,
         decimals: 2,
       }),
@@ -1325,6 +1339,7 @@ const CreateEditPurchaseBill = () => {
 
   /* ---------- submit ---------- */
   const handleSubmit = async (values, actions) => {
+    if (isView) return; // view-only screen
     try {
       const settlement =
         values.settlement_amount !== "" && values.settlement_amount != null
@@ -1821,7 +1836,11 @@ const CreateEditPurchaseBill = () => {
                         Purchases &amp; Stock Inward
                       </p>
                       <h3>
-                        {isEdit ? "Edit Purchase Bill" : "Create Purchase Bill"}
+                        {isView
+                          ? "View Purchase Bill"
+                          : isEdit
+                            ? "Edit Purchase Bill"
+                            : "Create Purchase Bill"}
                       </h3>
                     </div>
 
@@ -1875,6 +1894,49 @@ const CreateEditPurchaseBill = () => {
                     }}
                   >
                     <ScrollToFirstError />
+
+                    {isView && (
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          flexWrap: "wrap",
+                          gap: 10,
+                          background: "#EFF6FF",
+                          border: "1px solid #BFDBFE",
+                          borderRadius: 12,
+                          padding: "10px 14px",
+                          marginBottom: 14,
+                          color: "#1D4ED8",
+                          fontWeight: 600,
+                        }}
+                      >
+                        <span>
+                          <i className="fa fa-eye mr-1"></i> View only. This
+                          bill cannot be changed from this screen.
+                        </span>
+                        {isAdminUser && (
+                          <a
+                            href={`/purchase-bill/edit/${id}`}
+                            className="tf-button style-1"
+                            style={{ textDecoration: "none" }}
+                          >
+                            Edit this bill
+                          </a>
+                        )}
+                      </div>
+                    )}
+
+                    <fieldset
+                      disabled={isView}
+                      style={{
+                        border: 0,
+                        padding: 0,
+                        margin: 0,
+                        minWidth: 0,
+                      }}
+                    >
 
                     {!isEdit && (
                       <div className="pb-card">
@@ -2602,10 +2664,14 @@ const CreateEditPurchaseBill = () => {
                       </FieldArray>
                     </div>
 
+                    </fieldset>
+
                     <div className="pb-bottom-row">
-                      <button type="submit" className="ml-5 tf-button style-1">
-                        {isEdit ? "Update Bill" : "Save Bill"}
-                      </button>
+                      {!isView && (
+                        <button type="submit" className="ml-5 tf-button style-1">
+                          {isEdit ? "Update Bill" : "Save Bill"}
+                        </button>
+                      )}
 
                       <button type="button" className="ml-5 tf-button style-1">
                         <a
@@ -2613,7 +2679,7 @@ const CreateEditPurchaseBill = () => {
                           style={{ color: "inherit", textDecoration: "none" }}
                         >
                           {" "}
-                          Cancel
+                          {isView ? "Back" : "Cancel"}
                         </a>
                       </button>
 
