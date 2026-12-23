@@ -46,7 +46,9 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # Local jaisa hi (Node 24 / npm 11). npm 10 (Node 20) optional peer "yaml" ko missing maan kar
+          # package-lock ko out of sync bolta hai aur npm ci fail hota hai.
+          node-version: 24
           cache: npm
 
       - run: npm ci
