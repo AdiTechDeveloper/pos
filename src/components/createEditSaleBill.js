@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { useParams, useLocation, useNavigate } from "react-router-dom";
 import { Formik, Form, Field, ErrorMessage, FieldArray } from "formik";
+import SubmitButton from "./SubmitButton";
 import * as Yup from "yup";
 import Layout from "./layout";
 import { toast } from "react-toastify";
@@ -167,9 +168,9 @@ const CreateEditSaleBill = () => {
                     )}
                   </FieldArray>
 
-                  <button type="submit" className="sales-submit-btn">
+                  <SubmitButton className="sales-submit-btn">
                     Submit Sales Bill
-                  </button>
+                  </SubmitButton>
                   <button type="button" className="ml-5"><a href="/sale-bill"> Cancel</a></button>
                 </Form>
               )}

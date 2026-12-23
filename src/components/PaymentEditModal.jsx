@@ -1,10 +1,12 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import axios from "axios";
 
 const PaymentEditModal = ({ bill, onClose, onSuccess }) => {
   const BASE_URL = process.env.REACT_APP_API_BASE_URL;
 
   const [payments, setPayments] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false); // double click: state update se pehle hi doosra click rok do
 
   const totalEntered = useMemo(() => {
     return payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
@@ -25,11 +27,14 @@ const PaymentEditModal = ({ bill, onClose, onSuccess }) => {
   };
 
   const submit = async () => {
+    if (savingRef.current) return;
     if (totalEntered !== Number(bill.total_amount)) {
       alert("Total must match bill amount!");
       return;
     }
 
+    savingRef.current = true;
+    setSaving(true);
     try {
       await axios.post(
         `${BASE_URL}/api/sales-bills/${bill.id}/change-payment`,
@@ -48,6 +53,9 @@ const PaymentEditModal = ({ bill, onClose, onSuccess }) => {
     } catch (err) {
       console.error(err);
       alert("Error updating payment");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
@@ -166,9 +174,10 @@ const PaymentEditModal = ({ bill, onClose, onSuccess }) => {
 
           <button
             onClick={submit}
-            className="px-5 py-2 bg-green-600 text-white rounded-lg text-2xl hover:bg-green-700"
+            disabled={saving}
+            className="px-5 py-2 bg-green-600 text-white rounded-lg text-2xl hover:bg-green-700 disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Save Changes
+            {saving ? "Saving..." : "Save Changes"}
           </button>
         </div>
       </div>

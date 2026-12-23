@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { useParams, useLocation, useNavigate } from "react-router-dom";
 import { Formik, Form, Field, ErrorMessage } from "formik";
+import SubmitButton from "./SubmitButton";
 import * as Yup from "yup";
 import Layout from "./layout";
 import { toast } from "react-toastify";
@@ -491,9 +492,9 @@ const CreateEditStaff = () => {
                     </div>
                   )}
                   <div className="flex">
-                    <button className="tf-button w208" type="submit">
+                    <SubmitButton className="tf-button w208">
                       {isEdit ? "Update Satff" : "Create Staff"}
-                    </button>
+                    </SubmitButton>
                     <button type="button" className="ml-5 tf-button style-1">
                       <a
                         href="/staff"

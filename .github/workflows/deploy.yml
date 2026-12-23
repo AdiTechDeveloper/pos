@@ -1,0 +1,125 @@
+# POS auto deploy: main par push hote hi build banta hai aur pos.vakaro.in par SSH se upload hota hai.
+#
+# GitHub repo -> Settings -> Secrets and variables -> Actions
+# Secrets (backend repo jaise hi; wahi SSH key chalegi):
+#   SSH_HOST, SSH_PORT, SSH_USER, SSH_PRIVATE_KEY
+#   DEPLOY_PATH      server par pos.vakaro.in ka folder (jisme index.html aur static/ hain)
+# Variables:
+#   AUTO_DEPLOY      true = har push par deploy. Jab tak set nahi, sirf Actions tab se manual run.
+#
+# Pehli baar: Actions -> Deploy POS -> Run workflow (dry run ON) -> list check karo.
+# Server se koi file delete nahi hoti, .htaccess kabhi nahi chhedi jaati,
+# aur index.html sabse aakhir mein jaata hai (upload ke beech page aadha-adhoora na mile).
+
+name: Deploy POS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Sirf dekho kya badlega (server par kuch nahi badlega)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: pos-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Push par tabhi chalta hai jab repo variable AUTO_DEPLOY = true ho. Actions tab se manual run hamesha.
+    if: github.event_name == 'workflow_dispatch' || vars.AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LIVE_API: https://api.vakaro.in
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_PORT: ${{ secrets.SSH_PORT }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          # Repo ki .env mein local URL (127.0.0.1) hai; build ke waqt yahi live URL use hota hai
+          REACT_APP_API_BASE_URL: ${{ env.LIVE_API }}
+          # GitHub par CI=true hota hai, jisse react-scripts har warning ko error maan leta hai
+          CI: false
+          GENERATE_SOURCEMAP: false
+
+      # Safety: build mein live API URL na gaya ho ya local URL ghus gaya ho to upload hi nahi hoga
+      - name: Check live API URL is inside the build
+        run: |
+          if ! grep -rqF "$LIVE_API" build/static/js; then
+            echo "ERROR: live API URL build mein nahi mila. Deploy rok diya."; exit 1
+          fi
+          if grep -rqE "127\.0\.0\.1:8000|localhost:8000|192\.168\.[0-9]+\.[0-9]+:8000" build/static/js; then
+            echo "ERROR: build mein local URL mila. Deploy rok diya."; exit 1
+          fi
+          echo "OK: build mein sirf live API URL hai."
+
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          for v in SSH_HOST SSH_PORT SSH_USER DEPLOY_PATH SSH_PRIVATE_KEY; do
+            if [ -z "${!v}" ]; then echo "ERROR: secret $v set nahi hai."; exit 1; fi
+          done
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          {
+            echo "Host hostinger"
+            echo "  HostName $SSH_HOST"
+            echo "  Port $SSH_PORT"
+            echo "  User $SSH_USER"
+            echo "  IdentityFile ~/.ssh/id_deploy"
+            echo "  IdentitiesOnly yes"
+          } >> ~/.ssh/config
+
+      # Galat folder par upload na ho: POS ka folder hi hona chahiye (index.html + static/ hon, Laravel nahi)
+      - name: Check server folder
+        run: |
+          ssh hostinger "test -f '$DEPLOY_PATH/index.html' && test -d '$DEPLOY_PATH/static' && test ! -e '$DEPLOY_PATH/artisan'" || {
+            echo "ERROR: '$DEPLOY_PATH' POS ka folder nahi lagta (index.html + static/ chahiye, artisan nahi). DEPLOY_PATH secret check karo."; exit 1; }
+
+      - name: Upload build${{ env.DRY_RUN == 'true' && ' (DRY RUN - kuch nahi badlega)' || '' }}
+        run: |
+          OPTS="-rlz --checksum --itemize-changes"
+          if [ "$DRY_RUN" = "true" ]; then OPTS="$OPTS --dry-run"; fi
+
+          # Output file mein (pipe nahi): koi bhi rsync fail ho to step yahin fail ho jaata hai
+          : > /tmp/changes.txt
+          # Pehle saari files (index.html ke bina), kuch delete nahi hota, .htaccess nahi chhedi jaati
+          rsync $OPTS --exclude='.htaccess' --exclude='/index.html' build/ hostinger:"$DEPLOY_PATH/" >> /tmp/changes.txt
+          # Sabse aakhir mein index.html: ab naye page ki saari files server par pehle se hain
+          rsync $OPTS build/index.html hostinger:"$DEPLOY_PATH/index.html" >> /tmp/changes.txt
+
+          echo
+          echo "================ Summary ================"
+          echo "Badli / nayi files : $(grep -c '^[<>]f' /tmp/changes.txt || true)"
+          echo
+          grep -E '^[<>]f' /tmp/changes.txt | grep -v ' static/' || echo "  (static/ ke bahar koi file nahi)"
+          echo "static/ mein badli / nayi files: $(grep -E '^[<>]f' /tmp/changes.txt | grep -c ' static/' || true)"
+          if [ "$DRY_RUN" = "true" ]; then
+            echo
+            echo "DRY RUN: server par kuch nahi badla."
+          fi
+
+      - name: Clean up key
+        if: always()
+        run: rm -f ~/.ssh/id_deploy

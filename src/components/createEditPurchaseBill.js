@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef, useMemo } from "react";
 import axios from "axios";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { Formik, Form, Field, ErrorMessage, FieldArray, useField, useFormikContext } from "formik";
+import SubmitButton from "./SubmitButton";
 import * as Yup from "yup";
 import Layout from "./layout";
 import { toast } from "react-toastify";
@@ -2705,9 +2706,9 @@ const CreateEditPurchaseBill = () => {
 
                     <div className="pb-bottom-row">
                       {!isView && (
-                        <button type="submit" className="ml-5 tf-button style-1">
+                        <SubmitButton className="ml-5 tf-button style-1">
                           {isEdit ? "Update Bill" : "Save Bill"}
-                        </button>
+                        </SubmitButton>
                       )}
 
                       <button type="button" className="ml-5 tf-button style-1">
