@@ -10,6 +10,7 @@ import ProductSearchSelect from "./ProductSearchSelect";
 import { useAppData } from "../context/AppDataContext";
 import FormikDatePicker from "./FormikDatePicker";
 import { hasFeature } from "../utils/hasFeature";
+import ApprovalOtpModal from "./ApprovalOtpModal";
 
 const ledgerStyles = `
   :root {
@@ -805,6 +806,12 @@ const CreateEditPurchaseBill = () => {
   const [isBillLost, setIsBillLost] = useState(false);
 
   const formikRef = useRef();
+
+  // Manager bill update kare to admin ke number par OTP jata hai
+  const [otpModal, setOtpModal] = useState({ open: false });
+  const otpRef = useRef("");
+  const warnAckRef = useRef(false); // OTP ke baad dobara "Save anyway?" na pooche
+
   const [showModal, setShowModal] = useState(false);
   const [showProductModal, setShowProductModal] = useState(false);
   const [activeRowIndex, setActiveRowIndex] = useState(null);
@@ -831,14 +838,15 @@ const CreateEditPurchaseBill = () => {
   const isEdit = Boolean(id);
 
   // /purchase-bill/view/:id opens the same screen read-only (admin and manager).
-  // Only the store admin can open the edit screen (also blocks opening the URL directly).
+  // Admin and manager can open the edit screen (manager's update needs admin OTP).
   const routerLocation = useLocation();
   const isView = isEdit && routerLocation.pathname.includes("/purchase-bill/view/");
-  const isAdminUser =
-    JSON.parse(localStorage.getItem("user_detail"))?.user?.role === "admin";
+  const userRole = JSON.parse(localStorage.getItem("user_detail"))?.user?.role;
+  const isAdminUser = userRole === "admin";
+  const canEditBill = ["admin", "manager"].includes(userRole);
   useEffect(() => {
-    if (isEdit && !isView && !isAdminUser) {
-      toast.error("Only the admin can edit purchase bills.");
+    if (isEdit && !isView && !canEditBill) {
+      toast.error("You are not allowed to edit purchase bills.");
       navigate("/purchase-bill", { replace: true });
     }
     // eslint-disable-next-line
@@ -1385,6 +1393,7 @@ const CreateEditPurchaseBill = () => {
 
       if (
         warnings.length &&
+        !warnAckRef.current &&
         !window.confirm(
           `Please review before saving:\n\n• ${warnings.join("\n• ")}\n\nSave anyway?`,
         )
@@ -1401,6 +1410,7 @@ const CreateEditPurchaseBill = () => {
         settlement_amount: settlement,
         notes: values.notes?.trim() || null,
         is_lost: isBillLost ? 1 : 0,
+        ...(isEdit && otpRef.current ? { otp: otpRef.current } : {}),
         lines: values.lines.map((line) => {
           const discount = round2(num(line.discount));
           return {
@@ -1435,6 +1445,10 @@ const CreateEditPurchaseBill = () => {
           },
         });
 
+        otpRef.current = "";
+        warnAckRef.current = false;
+        setOtpModal({ open: false });
+
         toast.success("Purchase bill updated successfully!");
       } else {
         await axios.post(`${BASE_URL}/api/purchase-bill`, payload, {
@@ -1460,11 +1474,34 @@ const CreateEditPurchaseBill = () => {
       navigate("/purchase-bill");
     } catch (error) {
       console.log(error.response?.data);
-      const apiErrors = error.response?.data?.errors;
+      const data = error.response?.data;
+
+      // Manager: OTP admin ko chala gaya (ya galat OTP) -> OTP box dikhao
+      if (isEdit && data?.otp_required) {
+        warnAckRef.current = true;
+        otpRef.current = "";
+        setOtpModal((prev) => ({
+          open: true,
+          message: data.otp_invalid ? prev.message : data.message,
+          sentTo: data.otp_invalid ? prev.sentTo : data.sent_to,
+          retryAfter: data.otp_invalid ? prev.retryAfter : data.retry_after,
+          error: data.otp_invalid ? data.message : "",
+          busy: false,
+        }));
+        actions.setSubmitting(false);
+        return;
+      }
+
+      // Lock (423) ya koi aur error: OTP box khula ho to usme bhi dikhao
+      setOtpModal((prev) =>
+        prev.open ? { ...prev, error: data?.message || "", busy: false } : prev,
+      );
+
+      const apiErrors = data?.errors;
       const firstError = apiErrors ? Object.values(apiErrors).flat()[0] : null;
       toast.error(
         firstError ||
-        error.response?.data?.message ||
+        data?.message ||
         "Failed to save purchase bill. Please check the form.",
       );
     } finally {
@@ -1916,7 +1953,7 @@ const CreateEditPurchaseBill = () => {
                           <i className="fa fa-eye mr-1"></i> View only. This
                           bill cannot be changed from this screen.
                         </span>
-                        {isAdminUser && (
+                        {canEditBill && (
                           <a
                             href={`/purchase-bill/edit/${id}`}
                             className="tf-button style-1"
@@ -2701,6 +2738,28 @@ const CreateEditPurchaseBill = () => {
               );
             }}
           </Formik>
+
+          {/* Admin OTP (manager ke bill update ke liye) */}
+          <ApprovalOtpModal
+            open={!!otpModal.open}
+            action="purchase_bill_update"
+            subjectId={Number(id)}
+            message={otpModal.message}
+            sentTo={otpModal.sentTo}
+            retryAfter={otpModal.retryAfter}
+            error={otpModal.error}
+            busy={!!otpModal.busy}
+            onConfirm={(code) => {
+              otpRef.current = code;
+              setOtpModal((prev) => ({ ...prev, busy: true, error: "" }));
+              formikRef.current?.submitForm();
+            }}
+            onClose={() => {
+              otpRef.current = "";
+              warnAckRef.current = false;
+              setOtpModal({ open: false });
+            }}
+          />
 
           {/* Supplier Modal */}
           {showModal && (

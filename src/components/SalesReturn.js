@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
 import { v4 as uuidv4 } from "uuid";
@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import Layout from "./layout";
 import { useAppData } from "../context/AppDataContext";
+import ApprovalOtpModal from "./ApprovalOtpModal";
 
 const REFUND_METHODS = [
   { value: "cash", label: "Cash" },
@@ -136,6 +137,10 @@ export default function ProcessSalesReturn() {
   const [notes, setNotes] = useState("");
   const [selectedLines, setSelectedLines] = useState({});
   const appData = useAppData();
+
+  // Manager ke return par admin ke number par OTP jata hai
+  const [otpModal, setOtpModal] = useState({ open: false });
+  const idempotencyRef = useRef(null); // OTP ke baad wahi key reuse hoti hai
 
   const returnSummary = useMemo(() => {
     if (!billData) return { itemCount: 0, refundTotal: 0, selectedCount: 0 };
@@ -259,7 +264,9 @@ export default function ProcessSalesReturn() {
     });
   };
 
-  const handleConfirmReturn = async () => {
+  const handleConfirmReturn = async (otp) => {
+    const otpCode = typeof otp === "string" ? otp : "";
+
     const payloadLines = Object.keys(selectedLines)
       .filter((id) => {
         const line = selectedLines[id];
@@ -280,7 +287,8 @@ export default function ProcessSalesReturn() {
       setSubmitting(true);
       toast.dismiss();
       const token = user_data?.token;
-      const idempotencyKey = uuidv4();
+      if (!idempotencyRef.current) idempotencyRef.current = uuidv4();
+      const idempotencyKey = idempotencyRef.current;
 
       const response = await axios.post(
         `${BASE_URL}/api/sales-bill/return`,
@@ -289,6 +297,7 @@ export default function ProcessSalesReturn() {
           refund_type: billData?.customer_id ? refundType : "cash",
           notes,
           lines: payloadLines,
+          ...(otpCode ? { otp: otpCode } : {}),
         },
         {
           headers: {
@@ -307,6 +316,9 @@ export default function ProcessSalesReturn() {
       //   setSelectedLines({});
       // }
       if (response.data.status) {
+        idempotencyRef.current = null;
+        setOtpModal({ open: false });
+
         const credited = Number(response.data?.wallet_credited) || 0;
         toast.success(
           credited > 0
@@ -323,9 +335,27 @@ export default function ProcessSalesReturn() {
         setSelectedLines({});
       }
     } catch (err) {
-      toast.error(
-        err.response?.data?.message || "Internal database processing error.",
+      const data = err.response?.data;
+
+      // Manager: OTP admin ko chala gaya (ya galat OTP) -> OTP box dikhao
+      if (data?.otp_required) {
+        setOtpModal((prev) => ({
+          open: true,
+          message: data.otp_invalid ? prev.message : data.message,
+          sentTo: data.otp_invalid ? prev.sentTo : data.sent_to,
+          retryAfter: data.otp_invalid ? prev.retryAfter : data.retry_after,
+          error: data.otp_invalid ? data.message : "",
+        }));
+        return;
+      }
+
+      // Lock ya koi aur error: modal khula ho to usme bhi dikhao
+      setOtpModal((prev) =>
+        prev.open ? { ...prev, error: data?.message || "" } : prev,
       );
+      // Network error par wahi key rehne do (server ne process kiya ho to duplicate return na bane)
+      if (err.response) idempotencyRef.current = null;
+      toast.error(data?.message || "Internal database processing error.");
     } finally {
       setSubmitting(false);
     }
@@ -340,6 +370,21 @@ export default function ProcessSalesReturn() {
 
   return (
     <Layout>
+      <ApprovalOtpModal
+        open={!!otpModal.open}
+        action="sales_return"
+        subjectId={billData?.id}
+        message={otpModal.message}
+        sentTo={otpModal.sentTo}
+        retryAfter={otpModal.retryAfter}
+        error={otpModal.error}
+        busy={submitting}
+        onConfirm={(code) => handleConfirmReturn(code)}
+        onClose={() => {
+          setOtpModal({ open: false });
+          idempotencyRef.current = null;
+        }}
+      />
       <div className="sr-shell">
         <div className="sr-header">
           <div>
@@ -707,7 +752,7 @@ export default function ProcessSalesReturn() {
 
               <button
                 type="button"
-                onClick={handleConfirmReturn}
+                onClick={() => handleConfirmReturn()}
                 className="sr-submit-btn"
                 disabled={submitting || returnSummary.selectedCount === 0}
               >

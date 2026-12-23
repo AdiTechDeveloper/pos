@@ -32,6 +32,54 @@ const formatPaymentMethod = (method) => {
   return value || "-";
 };
 
+// Keep payment methods in a predictable order, regardless of their amounts.
+const getPaymentMethodOrder = (method) => {
+  const value = String(method || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
+  if (value.includes("cash") && value.includes("online")) return 3;
+  if (value === "cash" || value.includes("cash")) return 0;
+  if (value === "online" || value.includes("online") || value === "upi") return 1;
+  if (value.includes("wallet")) return 2;
+  if (!value || value === "n/a" || value === "na" || value === "due") return 99;
+  return 3;
+};
+
+const sortPaymentMethods = (rows = []) =>
+  [...rows].sort((a, b) => {
+    const orderDifference = getPaymentMethodOrder(a.method) - getPaymentMethodOrder(b.method);
+    if (orderDifference !== 0) return orderDifference;
+    return String(a.method || "").localeCompare(String(b.method || ""));
+  });
+
+const tableStyles = {
+  headCells: {
+    style: {
+      fontWeight: 700,
+      fontSize: "12px",
+      letterSpacing: "0.04em",
+      textTransform: "uppercase",
+      color: "#64748b",
+      backgroundColor: "#f8fafc",
+      padding: "12px 14px",
+    },
+  },
+  cells: {
+    style: {
+      fontSize: "15px",
+      color: "#334155",
+      padding: "13px 14px",
+    },
+  },
+  rows: { style: { minHeight: "56px" } },
+};
+
+const TABS = [
+  { key: "invoices", label: "Invoices" },
+  { key: "products", label: "Products" },
+  { key: "payments", label: "Payments" },
+  { key: "summary", label: "Summary" },
+  { key: "overrides", label: "Overrides" },
+];
+
 export default function SalesReport() {
   const BASE_URL = process.env.REACT_APP_API_BASE_URL;
   const user_data = JSON.parse(localStorage.getItem("user_detail"));
@@ -155,7 +203,7 @@ export default function SalesReport() {
     csvData.push(["--- PAYMENT METHOD BREAKDOWN ---"]);
     csvData.push(["Payment Method", "Total Collected", "Share %"]);
 
-    (report.payment_methods?.rows || []).forEach((pm) => {
+    sortPaymentMethods(report.payment_methods?.rows || []).forEach((pm) => {
       csvData.push([pm.method, pm.total_collected, `${pm.share_pct}%`]);
     });
 
@@ -209,7 +257,7 @@ export default function SalesReport() {
       ]);
     } else if (activeTab === "payments") {
       headers = ["Method", "Total Collected", "Share %"];
-      rows = (report.payment_methods?.rows || []).map((p) => [
+      rows = sortPaymentMethods(report.payment_methods?.rows || []).map((p) => [
         formatPaymentMethod(p.method),
         p.total_collected,
         `${p.share_pct}%`,
@@ -287,7 +335,7 @@ export default function SalesReport() {
     doc.text("Payment Method Breakdown", 14, 28);
 
     const paymentHeaders = [["Method", "Total Collected (Rs.)", "Share (%)"]];
-    const paymentRows = (report.payment_methods?.rows || []).map((p) => [
+    const paymentRows = sortPaymentMethods(report.payment_methods?.rows || []).map((p) => [
       formatPaymentMethod(p.method),
       `Rs. ${p.total_collected}`,
       `${p.share_pct}%`,
@@ -423,12 +471,11 @@ export default function SalesReport() {
   if (loading)
     return (
       <Layout>
-        <div className="flex min-h-screen items-center justify-center bg-white px-6 py-12">
-          <div className="text-center">
-            <div className="mx-auto mb-6 h-20 w-20 rounded-full border-4 border-blue-100 border-t-blue-600 animate-spin" />
-            <p className="text-3xl font-semibold text-gray-900">
-              Loading sales report...
-            </p>
+        <style>{reportStyles}</style>
+        <div className="rp-shell">
+          <div className="rp-empty">
+            <span className="rp-spinner" />
+            <h4>Loading sales report...</h4>
           </div>
         </div>
       </Layout>
@@ -437,8 +484,11 @@ export default function SalesReport() {
   if (!report)
     return (
       <Layout>
-        <div className="min-h-screen flex items-center justify-center bg-white text-gray-900">
-          <p className="text-2xl font-semibold">No data available.</p>
+        <style>{reportStyles}</style>
+        <div className="rp-shell">
+          <div className="rp-empty">
+            <h4>No data available.</h4>
+          </div>
         </div>
       </Layout>
     );
@@ -448,206 +498,147 @@ export default function SalesReport() {
 
   return (
     <Layout>
-      <div className="p-8 bg-white min-h-screen text-gray-900">
-        <div className="flex items-center flex-wrap justify-between gap20 mb-27">
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-            <span
-              style={{
-                width: "5px",
-                height: "34px",
-                borderRadius: "999px",
-                background: "linear-gradient(180deg, #2f63f6, #1f49dd)",
-                display: "inline-block",
-              }}
-            />
-            <div>
-              <h3
-                style={{
-                  fontSize: "24px",
-                  fontWeight: 800,
-                  color: "#111827",
-                  margin: 0,
-                  lineHeight: 1.2,
-                }}
-              >
-                Sales Report
-              </h3>
-            </div>
+      <style>{reportStyles}</style>
+      <div className="rp-shell">
+        {/* Header */}
+        <div className="rp-header">
+          <div>
+            <h3 className="rp-title">Sales Report</h3>
+            <p className="rp-subtitle">
+              Revenue, profit, collections and payment breakup
+            </p>
           </div>
         </div>
 
-        <div className="bg-white rounded-3xl shadow-xl border border-gray-200 p-6 mt-3 mb-6">
-          <div className="flex justify-between items-end gap-4 w-full">
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-6">
-              <div>
-                <label className="text-2xl font-semibold text-gray-900">
-                  Date Range
-                </label>
-                <select
-                  className="block w-full mt-3 rounded-2xl border border-gray-300 px-4 py-4 text-2xl"
-                  value={filters.date_range}
-                  onChange={(e) =>
-                    setFilters({ ...filters, date_range: e.target.value })
-                  }
-                >
-                  <option value="today">Today</option>
-                  <option value="yesterday">Yesterday</option>
-                  <option value="last_7_days">Last 7 Days</option>
-                  <option value="this_month">This Month</option>
-                  <option value="custom">Custom</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-2xl font-semibold text-gray-900">
-                  Bill Status
-                </label>
-                <select
-                  className="block w-full mt-3 rounded-2xl border border-gray-300 px-4 py-4 text-2xl"
-                  value={filters.bill_status}
-                  onChange={(e) =>
-                    setFilters({ ...filters, bill_status: e.target.value })
-                  }
-                >
-                  <option value="all">All</option>
-                  <option value="completed">Completed</option>
-                  <option value="pending">Pending</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-2xl font-semibold text-gray-900">
-                  Branch
-                </label>
-                <select
-                  className="block w-full mt-3 rounded-2xl border border-gray-300 px-4 py-4 text-2xl"
-                  value={filters.branch_id}
-                  onChange={(e) =>
-                    setFilters({ ...filters, branch_id: e.target.value })
-                  }
-                >
-                  <option value="">All Branches</option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+        {/* Filters */}
+        <div className="rp-card rp-filters">
+          <div className="rp-filter-fields">
+            <div className="rp-field">
+              <label>Date Range</label>
+              <select
+                value={filters.date_range}
+                onChange={(e) =>
+                  setFilters({ ...filters, date_range: e.target.value })
+                }
+              >
+                <option value="today">Today</option>
+                <option value="yesterday">Yesterday</option>
+                <option value="last_7_days">Last 7 Days</option>
+                <option value="this_month">This Month</option>
+                <option value="custom">Custom</option>
+              </select>
             </div>
 
             {filters.date_range === "custom" && (
-              <div className="grid grid-cols-3 md:grid-cols-2 gap-6 mb-6">
-                <div>
-                  <label className="text-2xl font-semibold text-gray-900">
-                    From
-                  </label>
+              <>
+                <div className="rp-field">
+                  <label>From</label>
                   <input
                     type="date"
-                    className="block w-full mt-3 rounded-2xl border border-gray-300 px-4 py-4 text-2xl"
                     value={filters.date_from}
                     onChange={(e) =>
                       setFilters({ ...filters, date_from: e.target.value })
                     }
                   />
                 </div>
-                <div>
-                  <label className="text-2xl font-semibold text-gray-900">
-                    To
-                  </label>
+                <div className="rp-field">
+                  <label>To</label>
                   <input
                     type="date"
-                    className="block w-full mt-3 rounded-2xl border border-gray-300 px-4 py-4 text-2xl"
                     value={filters.date_to}
                     onChange={(e) =>
                       setFilters({ ...filters, date_to: e.target.value })
                     }
                   />
                 </div>
-              </div>
+              </>
             )}
 
-            <div className="flex flex-col lg:flex-row items-center gap-4 justify-between">
-              <div className="flex flex-wrap gap-4">
-                <button
-                  onClick={resetFilters}
-                  title={loading ? "Loading..." : "Refresh"}
-                  className="flex items-center justify-center bg-green-600 text-white h-[40px] w-[40px] rounded-xl shadow-md hover:bg-green-700 transition-colors shrink-0 mb-[2px]"
-                >
-                  <RefreshCw
-                    className={loading ? "animate-spin" : ""}
-                    size={21}
-                  />
-                </button>
-                <button
-                  onClick={exportToExcel}
-                  title="Export as CSV"
-                  className="flex items-center justify-center bg-green-500 text-white w-[40px] h-[40px] rounded-xl hover:bg-green-700 shadow-md"
-                >
-                  <FileSpreadsheet size={21} />
-                </button>
-
-                <button
-                  onClick={exportToPDF}
-                  title="Export as PDF"
-                  className="flex items-center justify-center bg-red-500 text-white w-[40px] h-[40px] rounded-xl hover:bg-red-700 shadow-md"
-                >
-                  <FileDown size={21} />
-                </button>
-              </div>
+            <div className="rp-field">
+              <label>Bill Status</label>
+              <select
+                value={filters.bill_status}
+                onChange={(e) =>
+                  setFilters({ ...filters, bill_status: e.target.value })
+                }
+              >
+                <option value="all">All</option>
+                <option value="completed">Completed</option>
+                <option value="pending">Pending</option>
+              </select>
             </div>
+
+            <div className="rp-field">
+              <label>Branch</label>
+              <select
+                value={filters.branch_id}
+                onChange={(e) =>
+                  setFilters({ ...filters, branch_id: e.target.value })
+                }
+              >
+                <option value="">All Branches</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="rp-actions">
+            <button
+              onClick={resetFilters}
+              title="Reset filters"
+              className="rp-icon-btn is-blue"
+            >
+              <RefreshCw size={18} />
+            </button>
+            <button
+              onClick={exportToExcel}
+              title="Export as Excel"
+              className="rp-icon-btn is-green"
+            >
+              <FileSpreadsheet size={18} />
+            </button>
+            <button
+              onClick={exportToPDF}
+              title="Export as PDF"
+              className="rp-icon-btn is-red"
+            >
+              <FileDown size={18} />
+            </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-8 gap-6 mt-6 mb-10">
-          <Card
-            title="Gross Sales"
-            value={k.gross_sales}
-            variant="bg-blue-50 text-blue-700 border-blue-200"
-          />
-          <Card
-            title="COGS"
-            value={k.total_cogs}
-            variant="bg-amber-50 text-amber-700 border-amber-200"
-          />
+        {/* KPIs */}
+        <div className="rp-kpis">
+          <Card title="Gross Sales" value={k.gross_sales} tone="blue" />
+          <Card title="COGS" value={k.total_cogs} tone="amber" />
           <Card
             title="Profit"
             value={k.total_profit}
             extra={`Margin ${k.profit_margin_pct}%`}
-            variant="bg-emerald-50 text-emerald-700 border-emerald-200"
+            tone="green"
           />
-          <Card
-            title="Collected"
-            value={k.total_collected}
-            variant="bg-teal-50 text-teal-700 border-teal-200"
-          />
-          <Card
-            title="Outstanding"
-            value={k.total_due}
-            variant="bg-rose-50 text-rose-700 border-rose-200"
-          />
-          <SmallCard label="CGST" value={k.tax_breakdown.cgst} />
-          <SmallCard label="SGST" value={k.tax_breakdown.sgst} />
-          <SmallCard label="IGST" value={k.tax_breakdown.igst} />
+          <Card title="Collected" value={k.total_collected} tone="teal" />
+          <Card title="Outstanding" value={k.total_due} tone="red" />
+          <Card title="CGST" value={k.tax_breakdown.cgst} tone="purple" />
+          <Card title="SGST" value={k.tax_breakdown.sgst} tone="purple" />
+          <Card title="IGST" value={k.tax_breakdown.igst} tone="purple" />
         </div>
 
-        {/* TABS */}
-        <div className="flex flex-wrap justify-center gap-3 mt-10 mb-6 border-b border-gray-200 text-center">
-          {["invoices", "products", "payments", "summary", "overrides"].map(
-            (tab) => (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`px-5 py-3 rounded-t-2xl font-semibold text-2xl transition-all ${
-                  activeTab === tab
-                    ? "bg-blue-600 text-white border-b-2 border-blue-600"
-                    : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
-                }`}
-              >
-                {tab === "summary" ? "SUMMARY" : tab.toUpperCase()}
-              </button>
-            ),
-          )}
+        {/* Tabs */}
+        <div className="rp-tabs">
+          {TABS.map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`rp-tab ${activeTab === tab.key ? "is-active" : ""}`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
         {activeTab === "invoices" && <InvoiceTable data={report.invoices} />}
@@ -666,33 +657,11 @@ export default function SalesReport() {
   );
 }
 
-const Card = ({
-  title,
-  value,
-  extra,
-  variant = "from-sky-100 to-blue-200",
-}) => (
-  <div
-    className={`bg-gradient-to-br ${variant} p-4 m- 6 rounded-3xl shadow-xl border border-gray-200 hover:-translate-y-1 transform transition-all duration-300`}
-  >
-    <p className="text-xl font-semibold text-gray-700 mb-3 text-center">
-      {title}
-    </p>
-    <h2 className="text-2xl font-bold text-gray-900 text-center">₹{value}</h2>
-    {extra && (
-      <p className="text-2xl text-gray-700 font-medium mt-4 text-center">
-        {extra}
-      </p>
-    )}
-  </div>
-);
-
-const SmallCard = ({ label, value, color = "from-slate-50 to-slate-100" }) => (
-  <div
-    className={`bg-purple-50 text-purple-700 border-purple-200 px-6 py-4 rounded-3xl border border-gray-200 shadow-sm flex-1`}
-  >
-    <p className="text-xl text-purple-700 ">{label}</p>
-    <p className="text-3xl font-bold mt-2 text-purple-700">₹{value}</p>
+const Card = ({ title, value, extra, tone = "blue" }) => (
+  <div className={`rp-kpi tone-${tone}`}>
+    <p className="rp-kpi-title">{title}</p>
+    <h2 className="rp-kpi-value">₹{value}</h2>
+    {extra && <p className="rp-kpi-extra">{extra}</p>}
   </div>
 );
 
@@ -700,36 +669,35 @@ const InvoiceTable = ({ data }) => {
   const columns = [
     {
       name: "Date",
+      width: "112px",
       selector: (row) => row.created_at,
       sortable: true,
-      cell: (row) => (
-        <span className="text-xl text-gray-700">
-          {new Date(row.created_at).toLocaleDateString()}
-        </span>
-      ),
+      cell: (row) => new Date(row.created_at).toLocaleDateString(),
     },
     {
       name: "Bill No",
+      width: "145px",
       selector: (row) => row.bill_no,
       sortable: true,
       wrap: true,
-      cell: (row) => (
-        <span className="text-xl font-semibold text-gray-800">
-          {row.bill_no}
-        </span>
-      ),
+      cell: (row) => <strong className="rp-strong">{row.bill_no}</strong>,
     },
     {
       name: "Customer Name",
+      minWidth: "155px",
+      grow: 1.3,
       selector: (row) => getInvoiceCustomerName(row),
       sortable: true,
+      wrap: true,
     },
     {
       name: "Mobile No",
+      width: "135px",
       selector: (row) => getInvoiceCustomerMobile(row),
     },
     {
       name: "Subtotal",
+      width: "112px",
       selector: (row) => row.subtotal,
       sortable: true,
       right: true,
@@ -737,6 +705,7 @@ const InvoiceTable = ({ data }) => {
     },
     {
       name: "GST",
+      width: "112px",
       selector: (row) => row.total_gst,
       sortable: true,
       right: true,
@@ -744,15 +713,15 @@ const InvoiceTable = ({ data }) => {
     },
     {
       name: "Total",
+      width: "112px",
       selector: (row) => row.total_amount,
       sortable: true,
       right: true,
-      cell: (row) => (
-        <span className="font-semibold text-gray-900">₹{row.total_amount}</span>
-      ),
+      cell: (row) => <strong className="rp-strong">₹{row.total_amount}</strong>,
     },
     {
       name: "Paid",
+      width: "112px",
       selector: (row) => row.paid_amount,
       sortable: true,
       right: true,
@@ -760,88 +729,77 @@ const InvoiceTable = ({ data }) => {
     },
     {
       name: "Due",
+      width: "112px",
       selector: (row) => row.due_amount,
       sortable: true,
       right: true,
       cell: (row) => (
-        <span
-          className={`font-semibold ${
-            row.due_amount > 0 ? "text-red-600" : "text-green-600"
-          }`}
-        >
+        <strong className={row.due_amount > 0 ? "rp-red" : "rp-green"}>
           ₹{row.due_amount}
-        </span>
+        </strong>
       ),
     },
     {
       name: "Profit",
+      width: "112px",
       selector: (row) => row.total_profit,
       sortable: true,
       right: true,
-      cell: (row) => (
-        <span className="font-semibold text-green-600">
-          ₹{row.total_profit}
-        </span>
-      ),
+      cell: (row) => <strong className="rp-green">₹{row.total_profit}</strong>,
     },
     {
       name: "Status",
+      width: "112px",
       center: true,
       cell: (row) => <StatusBadge status={row.payment_status} />,
     },
     {
       name: "Payment Method",
+      width: "150px",
       center: true,
+      wrap: true,
       cell: (row) => formatPaymentMethod(row.payment_methods),
     },
   ];
 
-  return (
-    <div className="bg-white shadow-xl border border-gray-200 rounded-xl overflow-hidden">
-      <DataTable
-        columns={columns}
-        data={data.rows}
-        pagination
-        highlightOnHover
-        responsive
-        customStyles={{
-          headCells: {
-            style: {
-              fontWeight: 600,
-              fontSize: "16px",
-              color: "#374151",
-              backgroundColor: "#e0f2fe",
-            },
-          },
-          cells: {
-            style: {
-              fontSize: "15px",
-              padding: "14px 16px",
-            },
-          },
-        }}
-      />
+  const t = data.totals || {};
+  const totalItems = [
+    ["Subtotal", t.subtotal, ""],
+    ["GST", t.total_gst, ""],
+    ["Total", t.total_amount, ""],
+    ["Paid", t.paid_amount, ""],
+    ["Due", t.due_amount, "rp-red"],
+    ["Profit", t.total_profit, "rp-green"],
+  ];
 
-      <div className="grid grid-cols-8 gap-2 bg-gray-100 border-t-2 border-gray-200 px-4 py-4 font-bold text-gray-900 text-2xl">
-        <div className="col-span-1">Total</div>
-        <div className="text-right">
-          ₹{(Number(data.totals.subtotal) || 0).toFixed(2)}
-        </div>
-        <div className="text-right">
-          ₹{(Number(data.totals.total_gst) || 0).toFixed(2)}
-        </div>
-        <div className="text-right">
-          ₹{(Number(data.totals.total_amount) || 0).toFixed(2)}
-        </div>
-        <div className="text-right">
-          ₹{(Number(data.totals.paid_amount) || 0).toFixed(2)}
-        </div>
-        <div className="text-right">
-          ₹{(Number(data.totals.due_amount) || 0).toFixed(2)}
-        </div>
-        <div className="text-right text-green-600">
-          ₹{(Number(data.totals.total_profit) || 0).toFixed(2)}
-        </div>
+  return (
+    <div className="rp-panel">
+      <div className="rp-panel-head">
+        <span className="rp-panel-title">Invoices</span>
+        <span className="rp-panel-meta">{data.rows?.length || 0} bills</span>
+      </div>
+      <div className="rp-invoice-table-wrap">
+        <DataTable
+          columns={columns}
+          data={data.rows}
+          pagination
+          highlightOnHover
+          responsive={false}
+          customStyles={{
+            ...tableStyles,
+            table: { style: { minWidth: "1450px", width: "100%" } },
+          }}
+        />
+      </div>
+      <div className="rp-totals rp-invoice-totals">
+        {totalItems.map(([label, val, cls]) => (
+          <div key={label} className="rp-total-item">
+            <span>{label}</span>
+            <strong className={cls}>
+              ₹{(Number(val) || 0).toFixed(2)}
+            </strong>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -854,97 +812,73 @@ const ProductTable = ({ data }) => {
       selector: (row) => row.product_name,
       sortable: true,
       grow: 2,
-      cell: (row) => (
-        <span className="font-semibold text-gray-800">{row.product_name}</span>
-      ),
+      wrap: true,
+      cell: (row) => <strong className="rp-strong">{row.product_name}</strong>,
     },
     {
       name: "Qty",
       selector: (row) => row.qty_sold,
       sortable: true,
       right: true,
-      cell: (row) => (
-        <span className="font-semibold text-gray-700">{row.qty_sold}</span>
-      ),
     },
     {
       name: "Revenue",
       selector: (row) => row.net_revenue,
       sortable: true,
       right: true,
-      cell: (row) => (
-        <span className="font-semibold text-gray-700">₹{row.net_revenue}</span>
-      ),
+      cell: (row) => <span>₹{row.net_revenue}</span>,
     },
     {
       name: "Profit",
       selector: (row) => row.total_profit,
       sortable: true,
       right: true,
-      cell: (row) => (
-        <span className="font-semibold text-green-600">
-          ₹{row.total_profit}
-        </span>
-      ),
+      cell: (row) => <strong className="rp-green">₹{row.total_profit}</strong>,
     },
   ];
 
   return (
-    <div className="bg-white shadow-xl border border-gray-200 rounded-xl overflow-hidden">
+    <div className="rp-panel">
+      <div className="rp-panel-head">
+        <span className="rp-panel-title">Products</span>
+        <span className="rp-panel-meta">{data.rows?.length || 0} items</span>
+      </div>
       <DataTable
         columns={columns}
         data={data.rows}
         pagination
         highlightOnHover
         responsive
-        customStyles={{
-          headCells: {
-            style: {
-              fontWeight: 600,
-              fontSize: "14px",
-              color: "#374151",
-              backgroundColor: "#e0f2fe",
-            },
-          },
-          cells: {
-            style: {
-              fontSize: "14px",
-              padding: "14px 16px",
-            },
-          },
-        }}
+        customStyles={tableStyles}
       />
     </div>
   );
 };
 
 const PaymentTable = ({ data }) => (
-  <div className="bg-white p-8 rounded-3xl shadow-xl border border-gray-200">
-    <div className="space-y-5">
-      {(data?.rows || []).map((p, i) => (
-        <div
-          key={i}
-          className="flex justify-between items-center border-b border-gray-200 pb-5 hover:bg-gray-50 px-4 py-4 rounded-2xl transition-colors"
-        >
-          <span className="font-semibold text-3xl text-gray-800">
-            {formatPaymentMethod(p.method)}
-          </span>
-          <span className="text-3xl text-gray-700">
-            <span className="font-bold text-yellow-600">
-              ₹{p.total_collected}
-            </span>
-            <span className="text-gray-500 ml-4">({p.share_pct}%)</span>
+  <div className="rp-panel">
+    <div className="rp-panel-head">
+      <span className="rp-panel-title">Payment Methods</span>
+    </div>
+    <div className="rp-pay-list">
+      {sortPaymentMethods(data?.rows || []).map((p, i) => (
+        <div key={p.method || i} className="rp-pay-row">
+          <span className="rp-pay-name">{formatPaymentMethod(p.method)}</span>
+          <span className="rp-pay-val">
+            <strong>₹{p.total_collected}</strong>
+            <em>({p.share_pct}%)</em>
           </span>
         </div>
       ))}
     </div>
-    <div className="mt-7 pt-6 border-t-2 border-gray-300 font-bold text-3xl flex justify-between">
-      <span className="text-gray-800">Total:</span>
-      <span className="text-green-600">₹{data.grand_total}</span>
+    <div className="rp-totals">
+      <div className="rp-total-item">
+        <span>Total</span>
+        <strong className="rp-green">₹{data.grand_total}</strong>
+      </div>
     </div>
   </div>
 );
-
 
 const BillsModal = ({ method, bills, onClose }) => {
   const [search, setSearch] = useState("");
@@ -953,48 +887,33 @@ const BillsModal = ({ method, bills, onClose }) => {
   );
 
   return (
-    <div
-      className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
-          <h3 className="text-2xl font-bold text-gray-800">
+    <div className="rp-modal-overlay" onClick={onClose}>
+      <div className="rp-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="rp-modal-head">
+          <h3>
             {formatPaymentMethod(method)} — {bills.length} bills
           </h3>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-700 text-4xl leading-none"
-          >
+          <button onClick={onClose} className="rp-modal-close">
             &times;
           </button>
         </div>
 
-        <div className="px-6 py-3 border-b border-gray-100">
+        <div className="rp-modal-search">
           <input
             type="text"
             placeholder="Search bill number..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xl focus:ring-2 focus:ring-blue-400 outline-none"
           />
         </div>
 
-        <div className="p-3 overflow-y-auto flex-1">
+        <div className="rp-modal-body">
           {filtered.length === 0 ? (
-            <p className="text-xl text-gray-600 text-center py-6">
-              No matching bills.
-            </p>
+            <p className="rp-modal-empty">No matching bills.</p>
           ) : (
-            <div className="grid grid-cols-3 sm:grid-cols-3 gap-8">
+            <div className="rp-bill-grid">
               {filtered.map((billNo, idx) => (
-                <span
-                  key={idx}
-                  className="inline-block px-3 py-3 text-xl font-mono font-semibold rounded-lg bg-gray-300 text-gray-700 text-center"
-                >
+                <span key={idx} className="rp-bill-chip">
                   {billNo}
                 </span>
               ))}
@@ -1007,16 +926,18 @@ const BillsModal = ({ method, bills, onClose }) => {
 };
 
 // SAFE PAYMENT SUMMARY TABLE COMPONENT
-
 const PaymentSummaryTable = ({ summary }) => {
-    const [viewBills, setViewBills] = useState(null);
+  const [viewBills, setViewBills] = useState(null);
 
   const summaryEntries = Object.entries(summary || {});
 
-  const rows = summaryEntries.map(([method, item]) => ({
-    method,
-    ...item,
-  }));
+  const rows = summaryEntries
+    .map(([method, item]) => ({ method, ...item }))
+    .sort((a, b) => {
+      const orderDifference = getPaymentMethodOrder(a.method) - getPaymentMethodOrder(b.method);
+      if (orderDifference !== 0) return orderDifference;
+      return String(a.method || "").localeCompare(String(b.method || ""));
+    });
 
   const totalAmount = Object.values(summary || {}).reduce(
     (sum, item) => sum + (Number(item?.amount) || 0),
@@ -1036,11 +957,7 @@ const PaymentSummaryTable = ({ summary }) => {
         const label = formatPaymentMethod(row.method).toUpperCase();
         const isDue = label === "DUE";
         return (
-          <span
-            className={`inline-block px-4 py-2 rounded-xl font-bold text-lg ${
-              isDue ? "bg-red-100 text-red-700" : "bg-blue-100 text-blue-900"
-            }`}
-          >
+          <span className={`rp-pill ${isDue ? "is-red" : "is-blue"}`}>
             {label}
           </span>
         );
@@ -1054,11 +971,9 @@ const PaymentSummaryTable = ({ summary }) => {
       cell: (row) => {
         const isDue = row.method === "N/A";
         return (
-          <span
-            className={`font-bold ${isDue ? "text-red-600" : "text-green-600"}`}
-          >
+          <strong className={isDue ? "rp-red" : "rp-green"}>
             ₹{Number(row.amount || 0).toFixed(2)}
-          </span>
+          </strong>
         );
       },
     },
@@ -1067,70 +982,52 @@ const PaymentSummaryTable = ({ summary }) => {
       selector: (row) => row.count,
       sortable: true,
       center: true,
-      cell: (row) => (
-        <span className="font-semibold text-gray-800">{row.count ?? 0}</span>
-      ),
+      cell: (row) => <strong className="rp-strong">{row.count ?? 0}</strong>,
     },
-      {
+    {
       name: "Associated Bills",
       center: true,
       cell: (row) => {
         const hasBills = Array.isArray(row.bills) && row.bills.length > 0;
         return hasBills ? (
-          <button
-            onClick={() => setViewBills(row)}
-            className="text-xl font-semibold text-blue-600 hover:text-blue-700"
-          >
+          <button onClick={() => setViewBills(row)} className="rp-link-btn">
             View {row.bills.length} bills
           </button>
         ) : (
-          <span className="text-gray-500 text-xl">-</span>
+          <span className="rp-muted">-</span>
         );
       },
     },
   ];
 
   return (
-    <div className="bg-white shadow-xl border border-gray-200 rounded-xl overflow-hidden">
+    <div className="rp-panel">
+      <div className="rp-panel-head">
+        <span className="rp-panel-title">Payment Summary</span>
+      </div>
       <DataTable
         columns={columns}
         data={rows}
         highlightOnHover
         responsive
         noDataComponent={
-          <p className="text-xl text-gray-500 font-semibold py-8">
-            No payment summary available.
-          </p>
+          <p className="rp-modal-empty">No payment summary available.</p>
         }
-        customStyles={{
-          headCells: {
-            style: {
-              fontWeight: 600,
-              fontSize: "14px",
-              color: "#374151",
-              backgroundColor: "#e0f2fe",
-            },
-          },
-          cells: {
-            style: {
-              fontSize: "14px",
-              padding: "14px 16px",
-            },
-          },
-        }}
+        customStyles={tableStyles}
       />
-    
+
       {summaryEntries.length > 0 && (
-          <div className="grid grid-cols-4 gap-2 bg-gray-100 text-2xl border-t-2 border-gray-200 px-4 py-4 font-bold text-gray-900">
-            <div>Total</div>
-            <div className="text-right text-green-600">
-              ₹{totalAmount.toFixed(2)}
-            </div>
-            <div className="text-center">{totalCount}</div>
-            <div></div>
+        <div className="rp-totals">
+          <div className="rp-total-item">
+            <span>Total Amount</span>
+            <strong className="rp-green">₹{totalAmount.toFixed(2)}</strong>
           </div>
-        )}
-    
+          <div className="rp-total-item">
+            <span>Total Bills</span>
+            <strong>{totalCount}</strong>
+          </div>
+        </div>
+      )}
 
       {viewBills && (
         <BillsModal
@@ -1139,8 +1036,6 @@ const PaymentSummaryTable = ({ summary }) => {
           onClose={() => setViewBills(null)}
         />
       )}
-       
- 
     </div>
   );
 };
@@ -1152,115 +1047,455 @@ const OverrideTable = ({ data }) => {
       selector: (row) => row.bill_no,
       sortable: true,
       wrap: true,
-      cell: (row) => (
-        <span className="font-semibold text-gray-800">{row.bill_no}</span>
-      ),
+      cell: (row) => <strong className="rp-strong">{row.bill_no}</strong>,
     },
     {
       name: "Product",
       selector: (row) => row.product_name,
       sortable: true,
       grow: 2,
-      cell: (row) => (
-        <span className="font-semibold text-gray-800">{row.product_name}</span>
-      ),
+      wrap: true,
     },
     {
       name: "Original",
       selector: (row) => row.original_price,
       sortable: true,
       right: true,
-      cell: (row) => (
-        <span className="font-semibold text-gray-700">
-          ₹{row.original_price}
-        </span>
-      ),
+      cell: (row) => <span>₹{row.original_price}</span>,
     },
     {
       name: "Override",
       selector: (row) => row.override_price,
       sortable: true,
       right: true,
-      cell: (row) => (
-        <span className="font-semibold text-gray-700">
-          ₹{row.override_price}
-        </span>
-      ),
+      cell: (row) => <span>₹{row.override_price}</span>,
     },
     {
       name: "Leakage",
       selector: (row) => row.value_leakage,
       sortable: true,
       right: true,
-      cell: (row) => (
-        <span className="font-bold text-red-600">₹{row.value_leakage}</span>
-      ),
+      cell: (row) => <strong className="rp-red">₹{row.value_leakage}</strong>,
     },
   ];
 
   return (
-    <div className="bg-white shadow-xl border border-gray-200 rounded-xl overflow-hidden">
+    <div className="rp-panel">
+      <div className="rp-panel-head">
+        <span className="rp-panel-title">Price Overrides</span>
+        <span className="rp-panel-meta">{data.rows?.length || 0} entries</span>
+      </div>
       <DataTable
         columns={columns}
         data={data.rows}
         pagination
         highlightOnHover
         responsive
-        customStyles={{
-          headCells: {
-            style: {
-              fontWeight: 600,
-              fontSize: "14px",
-              color: "#374151",
-              backgroundColor: "#e0f2fe",
-            },
-          },
-          cells: {
-            style: {
-              fontSize: "14px",
-              padding: "14px 16px",
-            },
-          },
-        }}
+        customStyles={tableStyles}
       />
     </div>
   );
 };
 
 const StatusBadge = ({ status }) => {
-  const colors = {
-    paid: "bg-green-100 text-green-800 border border-green-300",
-    partial: "bg-yellow-100 text-yellow-800 border border-yellow-300",
-    unpaid: "bg-red-100 text-red-800 border border-red-300",
-  };
-
-  return (
-    <span
-      className={`px-6 py-4 rounded-full text-2xl font-semibold ${
-        colors[status] || "bg-gray-200 text-gray-800 border border-gray-300"
-      }`}
-    >
-      {status}
-    </span>
-  );
+  const tone =
+    { paid: "is-green", partial: "is-amber", unpaid: "is-red" }[status] ||
+    "is-gray";
+  return <span className={`rp-pill ${tone}`}>{status}</span>;
 };
 
+const reportStyles = `
+  .rp-shell {
+    min-height: calc(100vh - 150px);
+    box-sizing: border-box;
+    background: #e8edf3;
+    padding: 18px 20px 82px;
+    color: #0f172a;
+    margin-bottom:50px
+  }
+  .rp-header { margin-bottom: 14px; }
+  .rp-title { margin: 0 0 2px; font-size: 26px; font-weight: 700; color: #0f172a; }
+  .rp-subtitle { margin: 0; font-size: 14px; color: #64748b; }
 
-<style>{`
-    .layout-wrap .section-content-right .main-content .bottom-page{
-          display: flex;
-    position: absolute;
-    align-items: center;
-    justify-content: center;
-    padding: 24px 8px 24px 24px;
-    gap: 10px;
-    background: var(--White);
-    /* box-shadow: 0px 4px 24px 2px rgba(20, 25, 38, 0.05); */
-    bottom: 12px;
-    /* margin-bottom: 27px; */
-    /* flex-direction: column; */
+  .rp-card, .rp-panel {
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+  }
+
+  /* Filters */
+  .rp-filters {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .rp-filter-fields {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    flex: 1;
+  }
+  .rp-field { display: flex; flex-direction: column; min-width: 170px; }
+  .rp-field label {
+    margin-bottom: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+  .rp-field select, .rp-field input {
+    height: 42px;
+    border: 2px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0 12px;
+    font-size: 14px;
+    font-weight: 500;
+    background: #f8fafc;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .rp-field select:focus, .rp-field input:focus {
+    outline: none;
+    border-color: var(--Main, #2275fc);
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(34, 117, 252, 0.12);
+  }
+  .rp-actions { display: flex; gap: 8px; }
+  .rp-icon-btn {
+    width: 42px; height: 42px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: none; border-radius: 10px; color: #fff; cursor: pointer;
+    transition: filter 0.15s, transform 0.15s;
+  }
+  .rp-icon-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .rp-icon-btn.is-blue { background: var(--Main, #2275fc); }
+  .rp-icon-btn.is-green { background: #16a34a; }
+  .rp-icon-btn.is-red { background: #dc2626; }
+
+  /* KPI cards */
+  .rp-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .rp-kpi {
+    background: #fff;
+    border-radius: 14px;
+    padding: 16px 18px;
+    box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+    border-left: 4px solid var(--kc, #2275fc);
+    transition: transform 0.15s;
+  }
+  .rp-kpi:hover { transform: translateY(-2px); }
+  .rp-kpi-title {
+    margin: 0 0 6px;
+    font-size: 11px; font-weight: 700;
+    letter-spacing: 0.05em; text-transform: uppercase;
+    color: #64748b;
+  }
+  .rp-kpi-value { margin: 0; font-size: 24px; font-weight: 800; color: var(--kc, #2275fc); }
+  .rp-kpi-extra { margin: 4px 0 0; font-size: 12px; font-weight: 600; color: #64748b; }
+  .tone-blue { --kc: #2275fc; }
+  .tone-amber { --kc: #d97706; }
+  .tone-green { --kc: #059669; }
+  .tone-teal { --kc: #0d9488; }
+  .tone-red { --kc: #dc2626; }
+  .tone-purple { --kc: #7c3aed; }
+
+  /* Tabs */
+  .rp-tabs {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .rp-tab {
+    border: none; background: transparent;
+    padding: 9px 18px; border-radius: 9px;
+    font-size: 13px; font-weight: 600; color: #64748b;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .rp-tab:hover { background: #f1f5f9; color: #0f172a; }
+  .rp-tab.is-active { background: var(--Main, #2275fc); color: #fff; }
+
+  /* Invoice table: keep all 12 columns readable without crushing them. */
+  .rp-invoice-table-wrap {
     width: 100%;
-    margin-top : 70px;
-    }
- ` }
-</style>
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+  .rp-invoice-table-wrap .rdt_Table {
+    min-width: 1450px;
+  }
+  .rp-invoice-table-wrap .rdt_TableHeadRow {
+    min-height: 48px;
+  }
+  .rp-invoice-table-wrap .rdt_TableCol {
+    font-size: 12px;
+  }
+  .rp-invoice-table-wrap .rdt_TableCell {
+    font-size: 15px;
+  }
+
+  /* All report tabs share the same readable table typography as Invoices. */
+  .rp-panel .rdt_TableHeadRow { min-height: 48px; }
+  .rp-panel .rdt_TableCol { font-size: 12px; }
+  .rp-panel .rdt_TableCell { font-size: 15px; }
+  .rp-panel .rdt_TableRow { min-height: 56px; }
+
+  /* Panel */
+  .rp-panel { overflow: hidden; }
+  .rp-panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px; border-bottom: 1px solid #eef2f6;
+  }
+  .rp-panel-title { font-size: 18px; font-weight: 700; color: #0f172a; }
+  .rp-panel-meta { font-size: 13px; font-weight: 600; color: #64748b; }
+
+  .rp-strong { color: #0f172a; font-weight: 700; }
+  .rp-green { color: #059669; font-weight: 700; }
+  .rp-red { color: #dc2626; font-weight: 700; }
+  .rp-muted { color: #94a3b8; }
+
+  .rp-pill {
+    display: inline-block; padding: 4px 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; text-transform: capitalize;
+  }
+  .rp-pill.is-green { background: #dcfce7; color: #15803d; }
+  .rp-pill.is-amber { background: #fef3c7; color: #b45309; }
+  .rp-pill.is-red { background: #fee2e2; color: #b91c1c; }
+  .rp-pill.is-blue { background: #dbeafe; color: #1d4ed8; }
+  .rp-pill.is-gray { background: #e2e8f0; color: #475569; }
+
+  .rp-link-btn {
+    border: none; background: #eff6ff; color: #1d4ed8;
+    padding: 6px 12px; border-radius: 8px;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .rp-link-btn:hover { background: #dbeafe; }
+
+  /* Totals bar */
+  .rp-totals {
+    display: flex; flex-wrap: wrap; gap: 28px;
+    padding: 14px 20px;
+    background: #f8fafc;
+    border-top: 1px solid #eef2f6;
+  }
+  .rp-total-item { display: flex; flex-direction: column; gap: 2px; }
+  .rp-total-item span {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.05em;
+    text-transform: uppercase; color: #64748b;
+  }
+  .rp-total-item strong { font-size: 18px; color: #0f172a; }
+  .rp-total-item strong.rp-green { color: #059669; }
+  .rp-total-item strong.rp-red { color: #dc2626; }
+
+  /* Payments list */
+  .rp-pay-list { padding: 8px 20px; }
+  .rp-pay-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 0; border-bottom: 1px solid #eef2f6;
+  }
+  .rp-pay-row:last-child { border-bottom: none; }
+  .rp-pay-name { font-size: 16px; font-weight: 600; color: #0f172a; }
+  .rp-pay-val strong { font-size: 18px; color: #d97706; }
+  .rp-pay-val em { margin-left: 10px; font-style: normal; color: #64748b; font-size: 14px; }
+
+  /* Modal */
+  .rp-modal-overlay {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5);
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px; z-index: 9999;
+  }
+  .rp-modal {
+    background: #fff; border-radius: 16px; width: 100%; max-width: 640px;
+    max-height: 80vh; display: flex; flex-direction: column;
+    box-shadow: 0 25px 60px rgba(15, 23, 42, 0.3);
+  }
+  .rp-modal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px; border-bottom: 1px solid #eef2f6;
+  }
+  .rp-modal-head h3 { margin: 0; font-size: 18px; font-weight: 700; color: #0f172a; }
+  .rp-modal-close {
+    border: none; background: transparent; font-size: 28px;
+    line-height: 1; color: #94a3b8; cursor: pointer;
+  }
+  .rp-modal-close:hover { color: #0f172a; }
+  .rp-modal-search { padding: 12px 20px; border-bottom: 1px solid #f1f5f9; }
+  .rp-modal-search input {
+    width: 100%; height: 42px; border: 2px solid #e2e8f0; border-radius: 10px;
+    padding: 0 14px; font-size: 14px; background: #f8fafc;
+  }
+  .rp-modal-search input:focus {
+    outline: none; border-color: var(--Main, #2275fc); background: #fff;
+  }
+  .rp-modal-body { padding: 16px 20px; overflow-y: auto; flex: 1; }
+  .rp-modal-empty { text-align: center; color: #94a3b8; padding: 20px; margin: 0; }
+  .rp-bill-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px;
+  }
+  .rp-bill-chip {
+    text-align: center; padding: 8px 10px; border-radius: 8px;
+    background: #f1f5f9; color: #334155;
+    font-family: monospace; font-size: 13px; font-weight: 600;
+  }
+
+  /* Loading / empty */
+  .rp-empty {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: #fff; border-radius: 16px; padding: 80px 24px;
+    box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+    color: #64748b;
+  }
+  .rp-empty h4 { margin: 14px 0 0; font-size: 20px; color: #0f172a; }
+  .rp-spinner {
+    width: 44px; height: 44px; border-radius: 50%;
+    border: 4px solid #dbeafe; border-top-color: var(--Main, #2275fc);
+    animation: rpSpin 0.8s linear infinite;
+  }
+  @keyframes rpSpin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 768px) {
+    .rp-shell { margin: -15px; padding: 12px; }
+    .rp-field { min-width: 100%; }
+    .rp-filter-fields { width: 100%; }
+    .rp-tabs { display: flex; overflow-x: auto; }
+    .rp-totals { gap: 18px; }
+  }
+
+  /* Refined dashboard layer */
+  .rp-shell {
+    min-height: auto;
+    padding: 16px 18px 28px;
+    background: #f5f7fb;
+  }
+
+  /* Footer is owned by Layout. Keep it pinned exactly where the app places it. */
+  .rp-header { margin-bottom: 12px; }
+  .rp-title { font-size: 27px; line-height: 1.2; letter-spacing: -0.035em; }
+  .rp-subtitle { font-size: 15px; color: #718096; }
+  .rp-card, .rp-panel, .rp-kpi {
+    border: 1px solid #e9eef5;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.035);
+  }
+  .rp-filters {
+    gap: 12px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    align-items: flex-end;
+  }
+  .rp-filter-fields { gap: 10px; }
+  .rp-field { min-width: 155px; }
+  .rp-field label { margin-bottom: 6px; font-size: 12px; }
+  .rp-field select, .rp-field input {
+    height: 38px;
+    border: 1px solid #dfe6ef;
+    border-radius: 8px;
+    background: #fbfcfe;
+    font-size: 14px;
+  }
+  .rp-actions { gap: 7px; }
+  .rp-icon-btn { width: 38px; height: 38px; border-radius: 9px; }
+  .rp-kpis {
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .rp-kpi {
+    min-height: 100px;
+    padding: 12px 14px;
+    border-left-width: 3px;
+    border-radius: 11px;
+  }
+  .rp-kpi:hover { transform: translateY(-1px); }
+  .rp-kpi-title { margin-bottom: 8px; font-size: 12px; letter-spacing: .045em; }
+  .rp-kpi-value { font-size: clamp(21px, 1.7vw, 25px); line-height: 1.2; letter-spacing: -.025em; }
+  .rp-kpi-extra { font-size: 13px; }
+  .rp-kpi-extra { margin-top: 5px; font-size: 11px; }
+  .rp-tabs {
+    gap: 3px;
+    padding: 4px;
+    margin-bottom: 12px;
+    border: 1px solid #e9eef5;
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .035);
+  }
+  .rp-tab { padding: 8px 15px; border-radius: 7px; font-size: 12px; }
+  .rp-panel { border-radius: 12px; }
+  .rp-panel-head { padding: 13px 16px; }
+  .rp-panel-title { font-size: 15px; }
+  .rp-panel-meta { font-size: 12px; }
+  .rp-pay-list { padding: 4px 16px; }
+  .rp-pay-row { min-height: 42px; padding: 9px 0; }
+  .rp-pay-name { font-size: 15px; font-weight: 650; text-transform: capitalize; }
+  .rp-pay-val strong { font-size: 15px; }
+  .rp-pay-val em { margin-left: 8px; font-size: 13px; }
+  .rp-totals { gap: 22px; padding: 12px 16px; }
+  .rp-total-item span { font-size: 12px; }
+  .rp-total-item strong { font-size: 19px; }
+  .rp-pill { padding: 4px 9px; font-size: 12px; }
+
+  @media (max-width: 1100px) {
+    .rp-kpis { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+    .rp-field { min-width: 140px; }
+  }
+  @media (max-width: 768px) {
+    .rp-shell { margin: -15px; padding: 12px 12px 82px; min-height: calc(100vh - 130px); }
+    .rp-invoice-table-wrap .rdt_Table { min-width: 1450px; }
+    .rp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .rp-kpi { min-height: 88px; padding: 10px 11px; }
+    .rp-kpi-value { font-size: 18px; }
+    .rp-filters { align-items: stretch; }
+    .rp-filter-fields { display: grid; grid-template-columns: 1fr 1fr; }
+    .rp-field { min-width: 0; }
+    .rp-actions { justify-content: flex-end; }
+    .rp-tab { flex: 0 0 auto; padding: 8px 12px; }
+  }
+  @media (max-width: 420px) {
+    .rp-filter-fields { grid-template-columns: 1fr; }
+    .rp-title { font-size: 21px; }
+    .rp-pay-val em { margin-left: 4px; }
+  }
+
+
+  /* Readable tabs and a properly aligned invoice totals strip. */
+  .rp-tab { font-size: 14px; padding: 10px 18px; }
+  .rp-panel-head { padding: 17px 20px; }
+  .rp-panel-title { font-size: 19px; }
+  .rp-panel-meta { font-size: 14px; }
+  .rp-invoice-table-wrap { display: block; width: 100%; max-width: 100%; overflow-x: auto; overflow-y: visible; }
+  .rp-invoice-table-wrap .rdt_Table { min-width: 1450px; }
+  .rp-invoice-table-wrap .rdt_Pagination { min-height: 54px; }
+  .rp-invoice-totals {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(105px, 1fr));
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 16px 20px;
+    background: #f8fafc;
+    border-top: 1px solid #e8edf4;
+  }
+  .rp-invoice-totals .rp-total-item { min-width: 0; gap: 4px; }
+  .rp-invoice-totals .rp-total-item span { font-size: 12px; }
+  .rp-invoice-totals .rp-total-item strong { font-size: 19px; white-space: nowrap; }
+  .rp-kpi-extra { font-size: 13px; }
+  @media (max-width: 900px) {
+    .rp-invoice-totals { grid-template-columns: repeat(3, minmax(100px, 1fr)); }
+  }
+  @media (max-width: 520px) {
+    .rp-invoice-totals { grid-template-columns: repeat(2, minmax(100px, 1fr)); gap: 14px; }
+  }
+`;
