@@ -111,8 +111,12 @@ jobs:
           fi
           echo "OK: FTP folder POS ka hai."
 
-      # Pehle saari files (index.html ke bina)
-      - name: Upload build${{ env.DRY_RUN == 'true' && ' (DRY RUN - kuch nahi badlega)' || '' }}
+      # Pehle saari files (index.html ke bina).
+      # Hostinger FTP kabhi-kabhi data connection beech mein kaat deta hai (ECONNRESET), isliye 3 try.
+      # Beech mein tootne se live site nahi bigadti: purana index.html purani files hi maangta hai.
+      - name: Upload build${{ env.DRY_RUN == 'true' && ' (DRY RUN - kuch nahi badlega)' || '' }} (try 1)
+        id: up1
+        continue-on-error: true
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -123,13 +127,54 @@ jobs:
           exclude: |
             index.html
           dry-run: ${{ env.DRY_RUN }}
-          timeout: 60000
+          timeout: 120000
+
+      - name: Wait before retry
+        if: steps.up1.outcome == 'failure'
+        run: echo "Upload toot gaya, 20 second baad dobara..." && sleep 20
+
+      - name: Upload build (try 2)
+        id: up2
+        if: steps.up1.outcome == 'failure'
+        continue-on-error: true
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./build/
+          server-dir: ./
+          exclude: |
+            index.html
+          dry-run: ${{ env.DRY_RUN }}
+          timeout: 120000
+
+      - name: Wait before last retry
+        if: steps.up1.outcome == 'failure' && steps.up2.outcome == 'failure'
+        run: echo "Phir toot gaya, 40 second baad aakhri try..." && sleep 40
+
+      # Aakhri try: ye bhi fail ho to job fail, aur index.html upload nahi hota (live site purani hi rehti hai)
+      - name: Upload build (try 3)
+        if: steps.up1.outcome == 'failure' && steps.up2.outcome == 'failure'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./build/
+          server-dir: ./
+          exclude: |
+            index.html
+          dry-run: ${{ env.DRY_RUN }}
+          timeout: 120000
 
       # Sabse aakhir mein index.html: ab naye page ki saari files server par pehle se hain
       - name: Prepare index.html
         run: mkdir -p build-index && cp build/index.html build-index/index.html
 
-      - name: Upload index.html${{ env.DRY_RUN == 'true' && ' (DRY RUN)' || '' }}
+      - name: Upload index.html${{ env.DRY_RUN == 'true' && ' (DRY RUN)' || '' }} (try 1)
+        id: idx1
+        continue-on-error: true
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -139,4 +184,17 @@ jobs:
           server-dir: ./
           state-name: .ftp-deploy-index-state.json
           dry-run: ${{ env.DRY_RUN }}
-          timeout: 60000
+          timeout: 120000
+
+      - name: Upload index.html (try 2)
+        if: steps.idx1.outcome == 'failure'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./build-index/
+          server-dir: ./
+          state-name: .ftp-deploy-index-state.json
+          dry-run: ${{ env.DRY_RUN }}
+          timeout: 120000
