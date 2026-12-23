@@ -80,10 +80,28 @@ jobs:
           for v in SSH_HOST SSH_PORT SSH_USER DEPLOY_PATH SSH_PRIVATE_KEY; do
             if [ -z "${!v}" ]; then echo "ERROR: secret $v set nahi hai."; exit 1; fi
           done
+          # Secret copy-paste mein aaye space / nayi line hata do
+          SSH_HOST=$(printf '%s' "$SSH_HOST" | tr -d '[:space:]')
+          SSH_PORT=$(printf '%s' "$SSH_PORT" | tr -d '[:space:]')
+          SSH_USER=$(printf '%s' "$SSH_USER" | tr -d '[:space:]')
+          case "$SSH_PORT" in (*[!0-9]*|'') echo "ERROR: SSH_PORT sirf number hona chahiye (jaise 65002)."; exit 1;; esac
+
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
-          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+          # Server ki pehchaan (host key) lo; 3 baar try, fail ho to saaf error
+          for i in 1 2 3; do
+            ssh-keyscan -T 15 -p "$SSH_PORT" -H "$SSH_HOST" > /tmp/hostkeys 2>/tmp/keyscan.err || true
+            if [ -s /tmp/hostkeys ]; then break; fi
+            echo "Server tak pahunch nahi paaye (try $i/3), 5 second baad dobara..."; sleep 5
+          done
+          if [ ! -s /tmp/hostkeys ]; then
+            echo "ERROR: SSH_HOST:SSH_PORT par server nahi mila. pos repo ke SSH_HOST (148.135.140.203 jaisa IP) aur SSH_PORT (65002) secrets check karo."
+            cat /tmp/keyscan.err
+            exit 1
+          fi
+          cat /tmp/hostkeys >> ~/.ssh/known_hosts
           {
             echo "Host hostinger"
             echo "  HostName $SSH_HOST"
