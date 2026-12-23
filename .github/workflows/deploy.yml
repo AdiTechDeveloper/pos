@@ -1,14 +1,16 @@
-# POS auto deploy: main par push hote hi build banta hai aur pos.vakaro.in par SSH se upload hota hai.
+# POS auto deploy: main par push hote hi build banta hai aur pos.vakaro.in par FTP se upload hota hai.
 #
 # GitHub repo -> Settings -> Secrets and variables -> Actions
-# Secrets (backend repo jaise hi; wahi SSH key chalegi):
-#   SSH_HOST, SSH_PORT, SSH_USER, SSH_PRIVATE_KEY
-#   DEPLOY_PATH      server par pos.vakaro.in ka folder (jisme index.html aur static/ hain)
+# Secrets:
+#   FTP_SERVER     hPanel -> Files -> FTP Accounts mein "FTP IP / hostname"
+#   FTP_USERNAME   POS ke liye alag FTP account, jiska folder sirf public_html/pos ho
+#   FTP_PASSWORD   us FTP account ka password
 # Variables:
-#   AUTO_DEPLOY      true = har push par deploy. Jab tak set nahi, sirf Actions tab se manual run.
+#   AUTO_DEPLOY    true = har push par deploy. Jab tak set nahi, sirf Actions tab se manual run.
 #
 # Pehli baar: Actions -> Deploy POS -> Run workflow (dry run ON) -> list check karo.
-# Server se koi file delete nahi hoti, .htaccess kabhi nahi chhedi jaati,
+# FTP account ka folder hi POS ka folder hai (server-dir ./). Server ki purani files delete nahi hoti
+# (sirf wahi jo isi deploy ne pehle daali thi aur ab build mein nahi), .htaccess nahi chhedi jaati,
 # aur index.html sabse aakhir mein jaata hai (upload ke beech page aadha-adhoora na mile).
 
 name: Deploy POS
@@ -32,14 +34,10 @@ jobs:
     # Push par tabhi chalta hai jab repo variable AUTO_DEPLOY = true ho. Actions tab se manual run hamesha.
     if: github.event_name == 'workflow_dispatch' || vars.AUTO_DEPLOY == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       LIVE_API: https://api.vakaro.in
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
-      SSH_HOST: ${{ secrets.SSH_HOST }}
-      SSH_PORT: ${{ secrets.SSH_PORT }}
-      SSH_USER: ${{ secrets.SSH_USER }}
-      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
 
     steps:
       - uses: actions/checkout@v4
@@ -73,73 +71,65 @@ jobs:
           fi
           echo "OK: build mein sirf live API URL hai."
 
-      - name: Set up SSH
+      # Galat folder par upload na ho: FTP account ka folder POS ka hi hona chahiye
+      # (index.html + static/ hon, Laravel ka artisan nahi)
+      - name: Check FTP folder
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
-          for v in SSH_HOST SSH_PORT SSH_USER DEPLOY_PATH SSH_PRIVATE_KEY; do
+          for v in FTP_SERVER FTP_USERNAME FTP_PASSWORD; do
             if [ -z "${!v}" ]; then echo "ERROR: secret $v set nahi hai."; exit 1; fi
           done
-          # Secret copy-paste mein aaye space / nayi line hata do
-          SSH_HOST=$(printf '%s' "$SSH_HOST" | tr -d '[:space:]')
-          SSH_PORT=$(printf '%s' "$SSH_PORT" | tr -d '[:space:]')
-          SSH_USER=$(printf '%s' "$SSH_USER" | tr -d '[:space:]')
-          case "$SSH_PORT" in (*[!0-9]*|'') echo "ERROR: SSH_PORT sirf number hona chahiye (jaise 65002)."; exit 1;; esac
+          FTP_SERVER=$(printf '%s' "$FTP_SERVER" | tr -d '[:space:]')
 
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
-          chmod 600 ~/.ssh/id_deploy
-
-          # Server ki pehchaan (host key) lo; 3 baar try, fail ho to saaf error
+          LIST=""
           for i in 1 2 3; do
-            ssh-keyscan -T 15 -p "$SSH_PORT" -H "$SSH_HOST" > /tmp/hostkeys 2>/tmp/keyscan.err || true
-            if [ -s /tmp/hostkeys ]; then break; fi
-            echo "Server tak pahunch nahi paaye (try $i/3), 5 second baad dobara..."; sleep 5
+            if LIST=$(curl -s --max-time 40 --list-only --user "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/"); then break; fi
+            LIST=""
+            echo "FTP se jud nahi paaye (try $i/3), 10 second baad dobara..."; sleep 10
           done
-          if [ ! -s /tmp/hostkeys ]; then
-            echo "ERROR: SSH_HOST:SSH_PORT par server nahi mila. pos repo ke SSH_HOST (148.135.140.203 jaisa IP) aur SSH_PORT (65002) secrets check karo."
-            cat /tmp/keyscan.err
-            exit 1
+          if [ -z "$LIST" ]; then
+            echo "ERROR: FTP login nahi hua ya folder khaali hai. FTP_SERVER / FTP_USERNAME / FTP_PASSWORD check karo."; exit 1
           fi
-          cat /tmp/hostkeys >> ~/.ssh/known_hosts
-          {
-            echo "Host hostinger"
-            echo "  HostName $SSH_HOST"
-            echo "  Port $SSH_PORT"
-            echo "  User $SSH_USER"
-            echo "  IdentityFile ~/.ssh/id_deploy"
-            echo "  IdentitiesOnly yes"
-          } >> ~/.ssh/config
 
-      # Galat folder par upload na ho: POS ka folder hi hona chahiye (index.html + static/ hon, Laravel nahi)
-      - name: Check server folder
-        run: |
-          ssh hostinger "test -f '$DEPLOY_PATH/index.html' && test -d '$DEPLOY_PATH/static' && test ! -e '$DEPLOY_PATH/artisan'" || {
-            echo "ERROR: '$DEPLOY_PATH' POS ka folder nahi lagta (index.html + static/ chahiye, artisan nahi). DEPLOY_PATH secret check karo."; exit 1; }
+          NAMES=$(printf '%s\n' "$LIST" | tr -d '\r' | sed 's#^\./##')
+          if ! printf '%s\n' "$NAMES" | grep -qx 'index.html' || ! printf '%s\n' "$NAMES" | grep -qx 'static'; then
+            echo "ERROR: FTP account ka folder POS ka nahi lagta (index.html aur static/ nahi mile)."
+            echo "Is FTP account ka folder hPanel mein public_html/pos rakho."; exit 1
+          fi
+          if printf '%s\n' "$NAMES" | grep -qx 'artisan'; then
+            echo "ERROR: is folder mein artisan hai: ye Laravel (backend) ka folder hai, POS ka nahi."; exit 1
+          fi
+          echo "OK: FTP folder POS ka hai."
 
+      # Pehle saari files (index.html ke bina)
       - name: Upload build${{ env.DRY_RUN == 'true' && ' (DRY RUN - kuch nahi badlega)' || '' }}
-        run: |
-          OPTS="-rlz --checksum --itemize-changes"
-          if [ "$DRY_RUN" = "true" ]; then OPTS="$OPTS --dry-run"; fi
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./build/
+          server-dir: ./
+          exclude: |
+            index.html
+          dry-run: ${{ env.DRY_RUN }}
+          timeout: 60000
 
-          # Output file mein (pipe nahi): koi bhi rsync fail ho to step yahin fail ho jaata hai
-          : > /tmp/changes.txt
-          # Pehle saari files (index.html ke bina), kuch delete nahi hota, .htaccess nahi chhedi jaati
-          rsync $OPTS --exclude='.htaccess' --exclude='/index.html' build/ hostinger:"$DEPLOY_PATH/" >> /tmp/changes.txt
-          # Sabse aakhir mein index.html: ab naye page ki saari files server par pehle se hain
-          rsync $OPTS build/index.html hostinger:"$DEPLOY_PATH/index.html" >> /tmp/changes.txt
+      # Sabse aakhir mein index.html: ab naye page ki saari files server par pehle se hain
+      - name: Prepare index.html
+        run: mkdir -p build-index && cp build/index.html build-index/index.html
 
-          echo
-          echo "================ Summary ================"
-          echo "Badli / nayi files : $(grep -c '^[<>]f' /tmp/changes.txt || true)"
-          echo
-          grep -E '^[<>]f' /tmp/changes.txt | grep -v ' static/' || echo "  (static/ ke bahar koi file nahi)"
-          echo "static/ mein badli / nayi files: $(grep -E '^[<>]f' /tmp/changes.txt | grep -c ' static/' || true)"
-          if [ "$DRY_RUN" = "true" ]; then
-            echo
-            echo "DRY RUN: server par kuch nahi badla."
-          fi
-
-      - name: Clean up key
-        if: always()
-        run: rm -f ~/.ssh/id_deploy
+      - name: Upload index.html${{ env.DRY_RUN == 'true' && ' (DRY RUN)' || '' }}
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./build-index/
+          server-dir: ./
+          state-name: .ftp-deploy-index-state.json
+          dry-run: ${{ env.DRY_RUN }}
+          timeout: 60000
