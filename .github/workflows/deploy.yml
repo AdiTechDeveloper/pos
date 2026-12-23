@@ -85,19 +85,26 @@ jobs:
           FTP_SERVER=$(printf '%s' "$FTP_SERVER" | tr -d '[:space:]')
 
           LIST=""
+          OK=""
           for i in 1 2 3; do
-            if LIST=$(curl -s --max-time 40 --list-only --user "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/"); then break; fi
-            LIST=""
-            echo "FTP se jud nahi paaye (try $i/3), 10 second baad dobara..."; sleep 10
+            # -S: curl ki asli galti dikhao (login galat, connection nahi bana, ...)
+            if LIST=$(curl -sS --max-time 40 --list-only --user "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/" 2>/tmp/ftp.err); then OK=1; break; fi
+            echo "FTP se jud nahi paaye (try $i/3): $(cat /tmp/ftp.err)"
+            if [ "$i" -lt 3 ]; then sleep 10; fi
           done
-          if [ -z "$LIST" ]; then
-            echo "ERROR: FTP login nahi hua ya folder khaali hai. FTP_SERVER / FTP_USERNAME / FTP_PASSWORD check karo."; exit 1
+          if [ -z "$OK" ]; then
+            echo "ERROR: FTP se connection / login nahi hua (upar curl ki galti dekho)."
+            echo "  'Login denied' / 530  -> FTP_USERNAME ya FTP_PASSWORD galat (username poora likho, jaise u179553722.pos)"
+            echo "  'Could not resolve' / timeout -> FTP_SERVER galat (FTP Accounts page wala IP ya ftp.vakaro.in)"
+            exit 1
           fi
 
           NAMES=$(printf '%s\n' "$LIST" | tr -d '\r' | sed 's#^\./##')
           if ! printf '%s\n' "$NAMES" | grep -qx 'index.html' || ! printf '%s\n' "$NAMES" | grep -qx 'static'; then
             echo "ERROR: FTP account ka folder POS ka nahi lagta (index.html aur static/ nahi mile)."
-            echo "Is FTP account ka folder hPanel mein public_html/pos rakho."; exit 1
+            echo "Is FTP account ke folder mein ye mila (pehle 30 naam):"
+            printf '%s\n' "$NAMES" | head -30 | sed 's/^/    /'
+            echo "hPanel -> FTP Accounts mein is account ka folder public_html/pos rakho."; exit 1
           fi
           if printf '%s\n' "$NAMES" | grep -qx 'artisan'; then
             echo "ERROR: is folder mein artisan hai: ye Laravel (backend) ka folder hai, POS ka nahi."; exit 1
