@@ -1072,7 +1072,6 @@ const CreateEditPurchaseBill = () => {
         .required("Select a tax billing type"),
 
       settlement_amount: numField("Settlement amount", {
-        required: true,
         max: MAX_MONEY,
         decimals: 2,
       }),
@@ -2532,7 +2531,7 @@ const CreateEditPurchaseBill = () => {
 
                         <div className="mb-20 col-md-4">
                           <label className="pb-field-label">
-                            Settlement Amount (Final Adjusted Paid)
+                            Settlement Amount (Final Adjusted Paid) - Optional
                           </label>
                           <LiveFormikField
                             type="number"

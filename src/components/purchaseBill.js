@@ -6,7 +6,8 @@ import Layout from "./layout";
 import { toast } from "react-toastify";
 import { useAppData } from "../context/AppDataContext";
 import { CSVLink } from "react-csv";
-import { FileSpreadsheet, FileDown, CalendarDays, RotateCcw } from "lucide-react";
+import { FileSpreadsheet, FileDown, CalendarDays, RotateCcw, Upload } from "lucide-react";
+import PurchaseBillImport from "./PurchaseBillImport";
 
 
 const todayStr = () => {
@@ -46,6 +47,7 @@ const PurchaseBill = () => {
   const [loading, setLoading] = useState(false);
   // Empty means show all purchase bills; select a date to filter one day.
   const [selectedDate, setSelectedDate] = useState("");
+  const [showImport, setShowImport] = useState(false);
   
   // const [purchaseBill, setPurchaseBill] = useState([]);
   const appData = useAppData();
@@ -329,6 +331,18 @@ const PurchaseBill = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, perPage, debouncedSearch, selectedDate]);
 
+  // Excel import ke baad: naye bill list me, aur naya stock product lists me dikhe
+  const handleImported = async () => {
+    appData?.invalidate("purchaseBills");
+    appData?.invalidate("products");
+    appData?.invalidate("purchaseProducts");
+    await Promise.all([
+      fetchBills(),
+      appData?.loadProducts({ force: true }),
+      appData?.loadPurchaseProducts({ force: true }),
+    ]);
+  };
+
   // Client-side safety filter for the currently loaded page.
   // Server-side filtering is also requested through selected_date above.
   const visibleBills = useMemo(() => {
@@ -494,6 +508,10 @@ const PurchaseBill = () => {
             </ul>
           </div>
 
+          {canEdit && showImport && (
+            <PurchaseBillImport onImported={handleImported} />
+          )}
+
           <div className="wg-box mb-50">
             <div className="flex items-center justify-between gap10 flex-wrap mb-3">
               <div className="wg-filter flex-grow">
@@ -569,6 +587,19 @@ const PurchaseBill = () => {
                   <FileDown size={22} />
                 </button>
               </div>
+
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setShowImport((open) => !open)}
+                  aria-expanded={showImport}
+                  title="Import purchase bills from Excel"
+                  className="flex items-center justify-center gap-2 bg-blue-600 text-white px-3 py-2 rounded-lg hover:bg-blue-700 shadow-sm"
+                >
+                  <Upload size={20} />
+                  {showImport ? "Close Import" : "Bulk Import"}
+                </button>
+              )}
 
               <Link
                 className="tf-button style-1 w208"
