@@ -1,14 +1,16 @@
-# POS auto deploy: main par push hote hi build banta hai aur pos.vakaro.in par SSH se upload hota hai.
+# POS auto deploy: main par push hote hi build banta hai aur pos.vakaro.in par FTP se upload hota hai.
 #
 # GitHub repo -> Settings -> Secrets and variables -> Actions
-# Secrets (backend repo jaise hi; wahi SSH key chalegi):
-#   SSH_HOST, SSH_PORT, SSH_USER, SSH_PRIVATE_KEY
-#   DEPLOY_PATH      server par pos.vakaro.in ka folder (jisme index.html aur static/ hain)
+# Secrets:
+#   FTP_SERVER     hPanel -> Files -> FTP Accounts mein "FTP IP / hostname"
+#   FTP_USERNAME   POS ke liye alag FTP account, jiska folder sirf public_html/pos ho
+#   FTP_PASSWORD   us FTP account ka password
 # Variables:
-#   AUTO_DEPLOY      true = har push par deploy. Jab tak set nahi, sirf Actions tab se manual run.
+#   AUTO_DEPLOY    true = har push par deploy. Jab tak set nahi, sirf Actions tab se manual run.
 #
 # Pehli baar: Actions -> Deploy POS -> Run workflow (dry run ON) -> list check karo.
-# Server se koi file delete nahi hoti, .htaccess kabhi nahi chhedi jaati,
+# FTP account ka folder hi POS ka folder hai (server-dir ./). Server ki purani files delete nahi hoti
+# (sirf wahi jo isi deploy ne pehle daali thi aur ab build mein nahi), .htaccess nahi chhedi jaati,
 # aur index.html sabse aakhir mein jaata hai (upload ke beech page aadha-adhoora na mile).
 
 name: Deploy POS
@@ -32,14 +34,10 @@ jobs:
     # Push par tabhi chalta hai jab repo variable AUTO_DEPLOY = true ho. Actions tab se manual run hamesha.
     if: github.event_name == 'workflow_dispatch' || vars.AUTO_DEPLOY == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       LIVE_API: https://api.vakaro.in
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
-      SSH_HOST: ${{ secrets.SSH_HOST }}
-      SSH_PORT: ${{ secrets.SSH_PORT }}
-      SSH_USER: ${{ secrets.SSH_USER }}
-      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
 
     steps:
       - uses: actions/checkout@v4
@@ -73,55 +71,130 @@ jobs:
           fi
           echo "OK: build mein sirf live API URL hai."
 
-      - name: Set up SSH
+      # Galat folder par upload na ho: FTP account ka folder POS ka hi hona chahiye
+      # (index.html + static/ hon, Laravel ka artisan nahi)
+      - name: Check FTP folder
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
-          for v in SSH_HOST SSH_PORT SSH_USER DEPLOY_PATH SSH_PRIVATE_KEY; do
+          for v in FTP_SERVER FTP_USERNAME FTP_PASSWORD; do
             if [ -z "${!v}" ]; then echo "ERROR: secret $v set nahi hai."; exit 1; fi
           done
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
-          chmod 600 ~/.ssh/id_deploy
-          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
-          {
-            echo "Host hostinger"
-            echo "  HostName $SSH_HOST"
-            echo "  Port $SSH_PORT"
-            echo "  User $SSH_USER"
-            echo "  IdentityFile ~/.ssh/id_deploy"
-            echo "  IdentitiesOnly yes"
-          } >> ~/.ssh/config
+          FTP_SERVER=$(printf '%s' "$FTP_SERVER" | tr -d '[:space:]')
 
-      # Galat folder par upload na ho: POS ka folder hi hona chahiye (index.html + static/ hon, Laravel nahi)
-      - name: Check server folder
-        run: |
-          ssh hostinger "test -f '$DEPLOY_PATH/index.html' && test -d '$DEPLOY_PATH/static' && test ! -e '$DEPLOY_PATH/artisan'" || {
-            echo "ERROR: '$DEPLOY_PATH' POS ka folder nahi lagta (index.html + static/ chahiye, artisan nahi). DEPLOY_PATH secret check karo."; exit 1; }
-
-      - name: Upload build${{ env.DRY_RUN == 'true' && ' (DRY RUN - kuch nahi badlega)' || '' }}
-        run: |
-          OPTS="-rlz --checksum --itemize-changes"
-          if [ "$DRY_RUN" = "true" ]; then OPTS="$OPTS --dry-run"; fi
-
-          # Output file mein (pipe nahi): koi bhi rsync fail ho to step yahin fail ho jaata hai
-          : > /tmp/changes.txt
-          # Pehle saari files (index.html ke bina), kuch delete nahi hota, .htaccess nahi chhedi jaati
-          rsync $OPTS --exclude='.htaccess' --exclude='/index.html' build/ hostinger:"$DEPLOY_PATH/" >> /tmp/changes.txt
-          # Sabse aakhir mein index.html: ab naye page ki saari files server par pehle se hain
-          rsync $OPTS build/index.html hostinger:"$DEPLOY_PATH/index.html" >> /tmp/changes.txt
-
-          echo
-          echo "================ Summary ================"
-          echo "Badli / nayi files : $(grep -c '^[<>]f' /tmp/changes.txt || true)"
-          echo
-          grep -E '^[<>]f' /tmp/changes.txt | grep -v ' static/' || echo "  (static/ ke bahar koi file nahi)"
-          echo "static/ mein badli / nayi files: $(grep -E '^[<>]f' /tmp/changes.txt | grep -c ' static/' || true)"
-          if [ "$DRY_RUN" = "true" ]; then
-            echo
-            echo "DRY RUN: server par kuch nahi badla."
+          LIST=""
+          OK=""
+          for i in 1 2 3; do
+            # -S: curl ki asli galti dikhao (login galat, connection nahi bana, ...)
+            if LIST=$(curl -sS --max-time 40 --list-only --user "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/" 2>/tmp/ftp.err); then OK=1; break; fi
+            echo "FTP se jud nahi paaye (try $i/3): $(cat /tmp/ftp.err)"
+            if [ "$i" -lt 3 ]; then sleep 10; fi
+          done
+          if [ -z "$OK" ]; then
+            echo "ERROR: FTP se connection / login nahi hua (upar curl ki galti dekho)."
+            echo "  'Login denied' / 530  -> FTP_USERNAME ya FTP_PASSWORD galat (username poora likho, jaise u179553722.pos)"
+            echo "  'Could not resolve' / timeout -> FTP_SERVER galat (FTP Accounts page wala IP ya ftp.vakaro.in)"
+            exit 1
           fi
 
-      - name: Clean up key
-        if: always()
-        run: rm -f ~/.ssh/id_deploy
+          NAMES=$(printf '%s\n' "$LIST" | tr -d '\r' | sed 's#^\./##')
+          if ! printf '%s\n' "$NAMES" | grep -qx 'index.html' || ! printf '%s\n' "$NAMES" | grep -qx 'static'; then
+            echo "ERROR: FTP account ka folder POS ka nahi lagta (index.html aur static/ nahi mile)."
+            echo "Is FTP account ke folder mein ye mila (pehle 30 naam):"
+            printf '%s\n' "$NAMES" | head -30 | sed 's/^/    /'
+            echo "hPanel -> FTP Accounts mein is account ka folder public_html/pos rakho."; exit 1
+          fi
+          if printf '%s\n' "$NAMES" | grep -qx 'artisan'; then
+            echo "ERROR: is folder mein artisan hai: ye Laravel (backend) ka folder hai, POS ka nahi."; exit 1
+          fi
+          echo "OK: FTP folder POS ka hai."
+
+      # Pehle saari files (index.html ke bina).
+      # Hostinger FTP kabhi-kabhi data connection beech mein kaat deta hai (ECONNRESET), isliye 3 try.
+      # Beech mein tootne se live site nahi bigadti: purana index.html purani files hi maangta hai.
+      - name: Upload build${{ env.DRY_RUN == 'true' && ' (DRY RUN - kuch nahi badlega)' || '' }} (try 1)
+        id: up1
+        continue-on-error: true
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./build/
+          server-dir: ./
+          exclude: |
+            index.html
+          dry-run: ${{ env.DRY_RUN }}
+          timeout: 120000
+
+      - name: Wait before retry
+        if: steps.up1.outcome == 'failure'
+        run: echo "Upload toot gaya, 20 second baad dobara..." && sleep 20
+
+      - name: Upload build (try 2)
+        id: up2
+        if: steps.up1.outcome == 'failure'
+        continue-on-error: true
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./build/
+          server-dir: ./
+          exclude: |
+            index.html
+          dry-run: ${{ env.DRY_RUN }}
+          timeout: 120000
+
+      - name: Wait before last retry
+        if: steps.up1.outcome == 'failure' && steps.up2.outcome == 'failure'
+        run: echo "Phir toot gaya, 40 second baad aakhri try..." && sleep 40
+
+      # Aakhri try: ye bhi fail ho to job fail, aur index.html upload nahi hota (live site purani hi rehti hai)
+      - name: Upload build (try 3)
+        if: steps.up1.outcome == 'failure' && steps.up2.outcome == 'failure'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./build/
+          server-dir: ./
+          exclude: |
+            index.html
+          dry-run: ${{ env.DRY_RUN }}
+          timeout: 120000
+
+      # Sabse aakhir mein index.html: ab naye page ki saari files server par pehle se hain
+      - name: Prepare index.html
+        run: mkdir -p build-index && cp build/index.html build-index/index.html
+
+      - name: Upload index.html${{ env.DRY_RUN == 'true' && ' (DRY RUN)' || '' }} (try 1)
+        id: idx1
+        continue-on-error: true
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./build-index/
+          server-dir: ./
+          state-name: .ftp-deploy-index-state.json
+          dry-run: ${{ env.DRY_RUN }}
+          timeout: 120000
+
+      - name: Upload index.html (try 2)
+        if: steps.idx1.outcome == 'failure'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./build-index/
+          server-dir: ./
+          state-name: .ftp-deploy-index-state.json
+          dry-run: ${{ env.DRY_RUN }}
+          timeout: 120000
