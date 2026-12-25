@@ -1,5 +1,19 @@
-import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  ChevronDown,
+  FileBarChart2,
+  KeyRound,
+  LayoutDashboard,
+  LifeBuoy,
+  LogOut,
+  Menu,
+  Search,
+} from "lucide-react";
+import { useAppData } from "../context/AppDataContext";
+import { getMenuList, getVisibleReportLinks } from "./navMenus";
+import useSidebar, { toggleSidebar, useIsDrawer } from "../hooks/useSidebar";
+import "../assets/css/app-shell.css";
 import useStockExpiryAlerts from "../hooks/useStockExpiryAlerts";
 import ExpiryAlertBadge from "./ExpiryAlertBadge";
 import ExpiryAlertModal from "./ExpiryAlertModal";
@@ -9,10 +23,169 @@ import { toast } from "react-toastify";
 
 const BASE_URL = process.env.REACT_APP_API_BASE_URL;
 
+const initialsOf = (name) =>
+  String(name)
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase() || "U";
+
+// Jump to any page the user can open. Ctrl+K (or /) focuses it.
+const PageSearch = ({ role }) => {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const boxRef = useRef(null);
+  const inputRef = useRef(null);
+
+  const pages = useMemo(() => {
+    const list = [
+      { name: "Dashboard", path: "/dashboard", icon: <LayoutDashboard />, tag: "Page" },
+      ...getMenuList(role).map((m) => ({ ...m, tag: "Page" })),
+    ];
+    if (role === "admin" || role === "manager") {
+      getVisibleReportLinks().forEach((r) =>
+        list.push({ ...r, icon: <FileBarChart2 />, tag: "Report" }),
+      );
+    }
+    const seen = new Set();
+    return list.filter((p) => (seen.has(p.path) ? false : seen.add(p.path)));
+  }, [role]);
+
+  const results = useMemo(() => {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    return pages
+      .filter((p) => {
+        const hay = `${p.name} ${p.tag}`.toLowerCase();
+        return words.every((w) => hay.includes(w));
+      })
+      .slice(0, 8);
+  }, [pages, query]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        inputRef.current?.focus();
+      } else if (e.key === "/" && !typing) {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    const onDown = (e) => {
+      if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onDown);
+    };
+  }, []);
+
+  const go = (page) => {
+    if (!page) return;
+    setQuery("");
+    setOpen(false);
+    inputRef.current?.blur();
+    navigate(page.path);
+  };
+
+  const onKeyDown = (e) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((i) => Math.min(i + 1, results.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((i) => Math.max(i - 1, 0));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      go(results[active]);
+    } else if (e.key === "Escape") {
+      setOpen(false);
+      inputRef.current?.blur();
+    }
+  };
+
+  return (
+    <div className="app-search" ref={boxRef}>
+      <div className="app-search-box">
+        <Search size={17} />
+        <input
+          ref={inputRef}
+          type="text"
+          value={query}
+          placeholder="Search pages and reports..."
+          aria-label="Search pages and reports"
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onKeyDown={onKeyDown}
+        />
+        <span className="app-search-kbd">Ctrl K</span>
+      </div>
+
+      {open && query.trim() && (
+        <ul className="app-search-list" role="listbox">
+          {results.length === 0 ? (
+            <li className="app-search-empty">No page matches "{query.trim()}"</li>
+          ) : (
+            results.map((p, i) => (
+              <li key={p.path}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={i === active}
+                  className={`app-search-item ${i === active ? "is-active" : ""}`}
+                  onMouseEnter={() => setActive(i)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => go(p)}
+                >
+                  <span className="app-search-item-icon">{p.icon}</span>
+                  <span className="app-search-item-text">{p.name}</span>
+                  <span className="app-search-item-tag">{p.tag}</span>
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
+  );
+};
+
 const Header = () => {
   const user_data = JSON.parse(localStorage.getItem("user_detail"));
   const [showMenu, setShowMenu] = useState(false);
+  const menuRef = useRef(null);
   const navigate = useNavigate();
+  const appData = useAppData();
+  const storeName = appData?.store?.name || "";
+
+  // Close the profile menu on an outside click or Esc.
+  useEffect(() => {
+    if (!showMenu) return undefined;
+    const onDown = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) setShowMenu(false);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") setShowMenu(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [showMenu]);
 
   const { alerts, total: alertTotal, loading } = useStockExpiryAlerts();
   const [openExpiryModal, setOpenExpiryModal] = useState(false);
@@ -121,34 +294,43 @@ const Header = () => {
         .replace(/=.*/, "=;expires=Thu, 01 Jan 1970 00:00:00 UTC;path=/");
     });
 
-    localStorage.removeItem("user_detail", "cart_detail", "cart_detail");
+    localStorage.removeItem("user_detail");
+    localStorage.removeItem("cart_detail");
+    localStorage.removeItem("cart_total");
     sessionStorage.clear();
     navigate("/");
   };
 
+  const sidebar = useSidebar();
+  const isDrawer = useIsDrawer();
+  const role = user_data?.user?.role;
+  const displayName = user_data?.user?.name || user_data?.user?.username || "User";
+
   return (
-    <div className="header-dashboard">
+    <div className="header-dashboard app-topbar">
       <div className="wrap">
-        <div className="header-left">
-          <Link to="/">
-            <img
-              className=""
-              id="logo_header_mobile"
-              alt=""
-             
-              data-dark="images/logo/logo-dark.png"
-              data-width="154px"
-              data-height="52px"
-              data-retina="images/logo/logo@2x.png"
-            />
-          </Link>
-          <div className="button-show-hide">
-            <i className="icon-menu-left"></i>
-          </div>
+        <div className="app-topbar-left">
+          {/* When the desktop sidebar is icon-only, this button moves into the
+              sidebar in place of the logo (see navbar.js). */}
+          {(!sidebar.collapsed || isDrawer) && (
+            <button
+              type="button"
+              className="app-topbar-burger"
+              onClick={toggleSidebar}
+              aria-label="Show or hide menu"
+              title="Show or hide menu"
+            >
+              <Menu size={20} />
+            </button>
+          )}
         </div>
 
-        <div className="header-grid">
-          {user_data?.user?.role !== "superadmin" && (
+        <div className="app-topbar-center">
+          <PageSearch role={role} />
+        </div>
+
+        <div className="app-topbar-right">
+          {role !== "superadmin" && (
             <>
               <ExpiryAlertBadge
                 total={alertTotal}
@@ -161,60 +343,82 @@ const Header = () => {
               />
             </>
           )}
-          <div className="popup-wrap user type-header">
-            <div className="dropdown">
-              <button
-                className="btn btn-secondary dropdown-toggle"
-                type="button"
-                id="dropdownMenuButton3"
-                data-bs-toggle="dropdown"
-                aria-expanded="false"
-                onClick={toggleMenu}
-              >
-                <span className="header-user wg-user flex items-center justify-end gap-3 mr-10">
-                 
-                  <span className="flex flex-col items-end text-left">
-                    <span className="body-title mb-1">
-                      {user_data?.user?.name}
-                    </span>
-                    <span className="text-tiny">{user_data?.user?.role}</span>
-                  </span>
-                </span>
-              </button>
-              <ul
-                className={
-                  showMenu
-                    ? "dropdown-menu-home dropdown-menu-end has-content"
-                    : "dropdown-menu-bar dropdown-menu-end has-content"
-                }
-                aria-labelledby="dropdownMenuButton3"
-              >
-                <li>
-                  <Link
-                    to="#"
-                    className="user-item"
-                    onClick={() => {
-                      setOpenPasswordModal(true);
-                      setShowMenu(false);
-                    }}
-                  >
-                    <div className="icon">
-                      <i className="icon-lock"></i>
-                    </div>
-                    <span className="body-title-2">Change Password</span>
-                  </Link>
-                </li>
 
-                <li>
-                  <Link to="#" className="user-item" onClick={handleLogout}>
-                    <div className="icon">
-                      <i className="icon-power"></i>
-                    </div>
-                    <span className="body-title-2">Logout</span>
-                  </Link>
-                </li>
-              </ul>
-            </div>
+          <div className="app-profile" ref={menuRef}>
+            <button
+              type="button"
+              className={`app-profile-btn ${showMenu ? "is-open" : ""}`}
+              onClick={toggleMenu}
+              aria-haspopup="menu"
+              aria-expanded={showMenu}
+            >
+              <span className="app-avatar">{initialsOf(displayName)}</span>
+              <span className="app-profile-who">
+                <span className="app-profile-name">{displayName}</span>
+                <span className="app-profile-role">{role}</span>
+              </span>
+              <ChevronDown size={16} className="app-profile-chevron" />
+            </button>
+
+            {showMenu && (
+              <div className="app-profile-menu" role="menu">
+                <div className="app-profile-card">
+                  <span className="app-avatar is-lg">{initialsOf(displayName)}</span>
+                  <div className="app-profile-card-text">
+                    <div className="app-profile-card-name">{displayName}</div>
+                    {(storeName || user_data?.user?.username) && (
+                      <div className="app-profile-card-sub">
+                        {storeName || `@${user_data.user.username}`}
+                      </div>
+                    )}
+                    {role && <span className="app-profile-pill">{role}</span>}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="app-profile-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpenPasswordModal(true);
+                    setShowMenu(false);
+                  }}
+                >
+                  <span className="app-profile-item-icon">
+                    <KeyRound size={16} />
+                  </span>
+                  Change password
+                </button>
+
+                <a
+                  className="app-profile-item"
+                  role="menuitem"
+                  href="https://vakaro.in/contact"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setShowMenu(false)}
+                >
+                  <span className="app-profile-item-icon">
+                    <LifeBuoy size={16} />
+                  </span>
+                  Help &amp; support
+                </a>
+
+                <div className="app-profile-sep" />
+
+                <button
+                  type="button"
+                  className="app-profile-item is-danger"
+                  role="menuitem"
+                  onClick={handleLogout}
+                >
+                  <span className="app-profile-item-icon">
+                    <LogOut size={16} />
+                  </span>
+                  Logout
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
