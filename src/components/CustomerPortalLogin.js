@@ -30,6 +30,10 @@ const CustomerPortalLogin = () => {
 
   const [expandedTransaction, setExpandedTransaction] = useState(null);
 
+  // Same mobile in more than one store: verify-otp sends the accounts to pick from (no token yet)
+  const [accounts, setAccounts] = useState(null);
+  const [switching, setSwitching] = useState(false);
+
   const fetchDashboard = useCallback(
     async (token) => {
       const response = await axios.get(
@@ -111,9 +115,8 @@ const CustomerPortalLogin = () => {
     }
   };
 
-  const handleVerifyOtp = async (e) => {
-    e.preventDefault();
-
+  // customerId: the account picked from the list (only when the mobile has several accounts)
+  const verifyOtp = async (customerId = null) => {
     if (otp.length !== 6) {
       setError("Please enter a valid 6 digit OTP.");
       return;
@@ -128,6 +131,7 @@ const CustomerPortalLogin = () => {
         {
           mobile,
           otp,
+          ...(customerId ? { customer_id: customerId } : {}),
         }
       );
 
@@ -135,6 +139,12 @@ const CustomerPortalLogin = () => {
         setError(
           verifyResponse.data.message || "Invalid OTP."
         );
+        return;
+      }
+
+      // Several accounts on this mobile: show the list; the same OTP is sent again with the choice
+      if (verifyResponse.data.requires_selection) {
+        setAccounts(verifyResponse.data.customers || []);
         return;
       }
 
@@ -148,6 +158,7 @@ const CustomerPortalLogin = () => {
       localStorage.setItem("customer_portal_token", token);
 
       await fetchDashboard(token);
+      setAccounts(null);
     } catch (error) {
       setError(
         error.response?.data?.message ||
@@ -155,6 +166,56 @@ const CustomerPortalLogin = () => {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = (e) => {
+    e.preventDefault();
+    verifyOtp();
+  };
+
+  // Logged in, open the same mobile's account in another store (no new OTP needed)
+  const handleSwitchStore = async (customerId) => {
+    const token = localStorage.getItem("customer_portal_token");
+
+    if (!token || switching || customerId === customerData?.customer?.id) {
+      return;
+    }
+
+    setSwitching(true);
+    setError("");
+
+    try {
+      const response = await axios.post(
+        `${BASE_URL}/api/customer-portal/switch-store`,
+        { customer_id: customerId },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+          },
+        }
+      );
+
+      if (!response.data.status) {
+        throw new Error(response.data.message || "Could not switch store.");
+      }
+
+      setExpandedTransaction(null);
+      await fetchDashboard(token);
+    } catch (error) {
+      if (error.response?.status === 401) {
+        localStorage.removeItem("customer_portal_token");
+        setCustomerData(null);
+      } else {
+        setError(
+          error.response?.data?.message ||
+          error.message ||
+          "Could not switch store."
+        );
+      }
+    } finally {
+      setSwitching(false);
     }
   };
 
@@ -189,6 +250,7 @@ const CustomerPortalLogin = () => {
   const handleChangeMobile = () => {
     setOtpSent(false);
     setOtp("");
+    setAccounts(null);
     setError("");
   };
 
@@ -199,6 +261,7 @@ const CustomerPortalLogin = () => {
     setMobile("");
     setOtp("");
     setOtpSent(false);
+    setAccounts(null);
     setError("");
     setExpandedTransaction(null);
   };
@@ -355,6 +418,44 @@ const CustomerPortalLogin = () => {
                 <Phone size={14} />
                 {customer.mobile}
               </div>
+
+              {customerData.stores?.length > 1 && (
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    marginTop: "10px",
+                    color: "#334155",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                  }}
+                >
+                  Store
+                  <select
+                    value={customer.id}
+                    disabled={switching}
+                    onChange={(e) => handleSwitchStore(Number(e.target.value))}
+                    style={{
+                      height: "36px",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "8px",
+                      padding: "0 10px",
+                      background: "#fff",
+                      color: "#0f172a",
+                      fontSize: "13px",
+                      cursor: switching ? "not-allowed" : "pointer",
+                    }}
+                  >
+                    {customerData.stores.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.store || "Store"} ({acc.name})
+                      </option>
+                    ))}
+                  </select>
+                  {switching && <span style={{ color: "#64748b" }}>Switching...</span>}
+                </label>
+              )}
             </div>
 
             <div
@@ -1329,7 +1430,75 @@ const CustomerPortalLogin = () => {
             </div>
           )}
 
-          {!otpSent ? (
+          {accounts ? (
+            <div>
+              <div
+                style={{
+                  background: "#eff6ff",
+                  borderRadius: "10px",
+                  padding: "11px 12px",
+                  marginBottom: "16px",
+                  color: "#1d4ed8",
+                  fontSize: "12px",
+                  textAlign: "center",
+                }}
+              >
+                +91 {mobile} is registered at more than one store. Choose the account to open.
+              </div>
+
+              {accounts.map((acc) => (
+                <button
+                  key={acc.id}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => verifyOtp(acc.id)}
+                  style={{
+                    width: "100%",
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "flex-start",
+                    gap: "3px",
+                    marginBottom: "10px",
+                    padding: "13px 14px",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: "10px",
+                    background: "#fff",
+                    cursor: loading ? "not-allowed" : "pointer",
+                    textAlign: "left",
+                  }}
+                >
+                  <span style={{ fontSize: "14px", fontWeight: 700, color: "#0f172a" }}>
+                    {acc.store || "Store"}
+                  </span>
+                  <span style={{ fontSize: "12px", color: "#64748b" }}>{acc.name}</span>
+                </button>
+              ))}
+
+              {loading && (
+                <p style={{ margin: "4px 0 0", textAlign: "center", color: "#64748b", fontSize: "12px" }}>
+                  Opening your account...
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={handleChangeMobile}
+                disabled={loading}
+                style={{
+                  width: "100%",
+                  marginTop: "8px",
+                  border: "none",
+                  background: "transparent",
+                  color: "#2563eb",
+                  cursor: loading ? "not-allowed" : "pointer",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                }}
+              >
+                Use a different mobile number
+              </button>
+            </div>
+          ) : !otpSent ? (
             <form onSubmit={handleSendOtp}>
               <label
                 style={{
