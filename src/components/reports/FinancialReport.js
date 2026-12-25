@@ -1,14 +1,33 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import Layout from "../layout";
-import { CSVLink } from "react-csv";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { useAppData } from "../../context/AppDataContext";
-import { RotateCcw, FileSpreadsheet, FileDown } from "lucide-react";
+import { RotateCcw } from "lucide-react";
+import {
+  ReportShell,
+  ReportHeader,
+  FilterBar,
+  Field,
+  IconButton,
+  ReportActions,
+  Kpis,
+  Kpi,
+  Panel,
+  Tabs,
+  Totals,
+  Loading,
+  Empty,
+  inr,
+  num,
+  pct,
+  dateText,
+  rptTableStyles,
+} from "./ReportUI";
 import DataTable from "react-data-table-component";
 
-export default function SalesReport() {
+export default function FinancialReport() {
   const BASE_URL = process.env.REACT_APP_API_BASE_URL;
   const user_data = JSON.parse(localStorage.getItem("user_detail"));
 
@@ -77,29 +96,31 @@ export default function SalesReport() {
   useEffect(() => {
     fetchReport();
   }, [filters]);
+  const header = (
+    <ReportHeader
+      title="Financial Report"
+      subtitle="Sales, purchases, profit and money still to collect"
+      crumb="Financial Report"
+    />
+  );
+
   if (loading)
     return (
       <Layout>
-        <div className="flex min-h-screen items-center justify-center bg-white px-6 py-12">
-          <div className="text-center">
-            <div className="mx-auto mb-6 h-20 w-20 rounded-full border-4 border-blue-100 border-t-blue-600 animate-spin" />
-            <p className="text-3xl font-semibold text-gray-900">
-              Loading sales report...
-            </p>
-            <p className="mt-2 text-2xl text-gray-500">
-              Please wait while we fetch your latest metrics.
-            </p>
-          </div>
-        </div>
+        <ReportShell>
+          {header}
+          <Loading text="Loading financial report..." />
+        </ReportShell>
       </Layout>
     );
 
   if (!report)
     return (
       <Layout>
-        <div className="min-h-screen flex items-center justify-center bg-white text-gray-900">
-          <p className="text-2xl font-semibold">No data available.</p>
-        </div>
+        <ReportShell>
+          {header}
+          <Empty card title="No data available." text="Try again in a moment." />
+        </ReportShell>
       </Layout>
     );
 
@@ -253,356 +274,166 @@ export default function SalesReport() {
     );
   };
 
+  const totalDue = (report.customer_dues || []).reduce((t, d) => t + (Number(d.total_due) || 0), 0);
+  const totalGst = (Number(gst.cgst) || 0) + (Number(gst.sgst) || 0) + (Number(gst.igst) || 0);
+  const margin = Number(k.total_sales) > 0 ? (Number(k.profit) / Number(k.total_sales)) * 100 : 0;
+  const tabs = [
+    { key: "products", label: `Top products (${(report.top_products || []).length})` },
+    { key: "customer dues", label: `Customer dues (${(report.customer_dues || []).length})` },
+    { key: "daily trend", label: "Daily trend" },
+  ];
+
   return (
     <Layout>
-      <div className="p-8 bg-white min-h-screen text-gray-900">
-        {/* HEADER */}
-        <div className="flex items-center flex-wrap justify-between gap20 mb-27">
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-            <span
-              style={{
-                width: "5px",
-                height: "34px",
-                borderRadius: "999px",
-                background: "linear-gradient(180deg, #2f63f6, #1f49dd)",
-                display: "inline-block",
-              }}
-            />
-            <div>
-              <h3
-                style={{
-                  fontSize: "24px",
-                  fontWeight: 800,
-                  color: "#111827",
-                  margin: 0,
-                  lineHeight: 1.2,
-                }}
-              >
-                Financial Report
-              </h3>
+      <ReportShell>
+        {header}
 
-            </div>
-          </div>
-
-        </div>
-        <div className="flex flex-col gap-3 mb-6">
-          <p className="text-xl text-gray-600 mt-6">
-            Overview of sales, purchases, net profits, and outstanding
-            collections.
-          </p>
-        </div>
-
-        {/* FILTERS */}
-        <div className="bg-white rounded-3xl shadow-xl border border-gray-200 p-6 mb-6">
-          <div className="flex flex-wrap items-end justify-between gap-6 mb-6">
-            <div className="flex flex-wrap items-end gap-6">
-              <div className="shrink-0">
-                <label className="text-2xl font-semibold text-gray-900">
-                  Date Preset
-                </label>
-                <select
-                  className="block w-full mt-3 rounded-2xl border border-gray-300 px-4 py-4 text-2xl"
-                  value={filters.date_range}
-                  onChange={(e) =>
-                    setFilters({ ...filters, date_range: e.target.value })
-                  }
-                >
-                  <option value="this_month">This Month (Default)</option>
-                  <option value="custom">Custom Date Range</option>
-                </select>
-              </div>
-
-              <div className="shrink-0">
-                <label className="text-2xl font-semibold text-gray-900">
-                  Branch
-                </label>
-                <select
-                  className="block w-full mt-3 rounded-2xl border border-gray-300 px-4 py-4 text-2xl"
-                  value={filters.branch_id}
-                  onChange={(e) =>
-                    setFilters({ ...filters, branch_id: e.target.value })
-                  }
-                >
-                  <option value="">All Branches</option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={resetFilters}
-                title="Reset Filters"
-                className="flex items-center justify-center bg-green-600 text-white w-[48px] h-[48px] rounded-xl shadow-md hover:bg-green-700 transition-all"
-              >
-                <RotateCcw size={20} />
-              </button>
-
-              <button
-                type="button"
-                onClick={exportPDF}
-                title="Export as PDF"
-                className="flex items-center justify-center bg-red-600 text-white w-[48px] h-[48px] rounded-xl hover:bg-red-700 transition-all"
-              >
-                <FileDown size={20} />
-              </button>
-
-              <button
-                type="button"
-                onClick={exportCSV}
-                title="Export as CSV"
-                className="flex items-center justify-center bg-green-600 text-white w-[48px] h-[48px] rounded-xl hover:bg-green-700 transition-all"
-              >
-                <FileSpreadsheet size={20} />
-              </button>
-            </div>
-          </div>
-
-          {filters.date_range === "custom" && (
-            <div className="flex flex-wrap items-end gap-6 mb-6">
-              <div className="shrink-0">
-                <label className="text-xl font-semibold text-gray-900">
-                  From
-                </label>
-                <input
-                  type="date"
-                  className="block mt-3 rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                  value={filters.date_from}
-                  onChange={(e) =>
-                    setFilters({ ...filters, date_from: e.target.value })
-                  }
-                />
-              </div>
-              <div className="shrink-0">
-                <label className="text-2xl font-semibold text-gray-900">
-                  To
-                </label>
-                <input
-                  type="date"
-                  className="block mt-3 rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                  value={filters.date_to}
-                  onChange={(e) =>
-                    setFilters({ ...filters, date_to: e.target.value })
-                  }
-                />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* KPI CARDS CONTAINER */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-8 gap-6 mt-4 mb-10">
-          <Card
-            title="Total Sales"
-            value={k.total_sales}
-            variant="bg-blue-50 text-blue-700 border-blue-200"
-          />
-          <Card
-            title="Total Purchase"
-            value={k.total_purchase}
-            variant="bg-amber-50 text-amber-700 border-amber-200"
-          />
-          <Card
-            title="Net Profit"
-            value={k.profit}
-            variant={
-             "bg-emerald-50 text-emerald-700 border-emerald-200"
-            }
-          />
-          <Card
-            title="Amount Received"
-            value={k.received_amount}
-            variant="bg-teal-50 text-teal-700 border-teal-200"
-          />
-          <Card
-            title="Pending Amount"
-            value={k.pending_amount}
-            variant="bg-rose-50 text-rose-700 border-rose-200"
-          />
-          <SmallCard label="CGST Collected" value={gst.cgst} />
-          <SmallCard label="SGST Collected" value={gst.sgst} />
-          <SmallCard label="IGST Collected" value={gst.igst} />
-        </div>
-
-       
-
-        {/* TABS CONTROLLER */}
-        <div className="flex flex-wrap justify-center gap-3 mb-6 border-b border-gray-200">
-          {["products", "customer dues", "daily trend"].map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-5 py-3 rounded-t-2xl font-semibold text-2xl transition-all ${activeTab === tab
-                  ? "bg-blue-600 text-white border-b-2 border-blue-600"
-                  : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
-                }`}
+        <FilterBar
+          actions={
+            <>
+              <IconButton tone="gray" title="Reset filters" onClick={resetFilters} disabled={fetching}>
+                <RotateCcw size={17} className={fetching ? "animate-spin" : ""} />
+              </IconButton>
+              <ReportActions onExcel={exportCSV} onPdf={exportPDF} />
+            </>
+          }
+        >
+          <Field label="Period">
+            <select
+              value={filters.date_range}
+              onChange={(e) => setFilters({ ...filters, date_range: e.target.value })}
             >
-              {tab.toUpperCase()}
-            </button>
-          ))}
-        </div>
+              <option value="this_month">This Month</option>
+              <option value="custom">Custom Date Range</option>
+            </select>
+          </Field>
+          {filters.date_range === "custom" && (
+            <>
+              <Field label="From">
+                <input
+                  type="date"
+                  value={filters.date_from}
+                  onChange={(e) => setFilters({ ...filters, date_from: e.target.value })}
+                />
+              </Field>
+              <Field label="To">
+                <input
+                  type="date"
+                  value={filters.date_to}
+                  onChange={(e) => setFilters({ ...filters, date_to: e.target.value })}
+                />
+              </Field>
+            </>
+          )}
+          <Field label="Branch">
+            <select
+              value={filters.branch_id}
+              onChange={(e) => setFilters({ ...filters, branch_id: e.target.value })}
+            >
+              <option value="">All Branches</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+          </Field>
+        </FilterBar>
 
-        {activeTab === "products" && (
-          <ProductTable data={report.top_products || []} />
-        )}
-        {activeTab === "customer dues" && (
-          <DuesTable data={report.customer_dues || []} />
-        )}
-        {activeTab === "daily trend" && (
-          <DailyTrendTable data={report.charts?.daily_sales || []} />
-        )}
-      </div>
+        <Kpis cols={6}>
+          <Kpi title="Total sales" value={inr(k.total_sales)} tone="blue" />
+          <Kpi title="Total purchase" value={inr(k.total_purchase)} tone="amber" />
+          <Kpi
+            title="Net profit"
+            value={inr(k.profit)}
+            extra={`${pct(margin)} of sales`}
+            tone={Number(k.profit) < 0 ? "red" : "green"}
+          />
+          <Kpi title="Received" value={inr(k.received_amount)} tone="teal" />
+          <Kpi title="Pending" value={inr(k.pending_amount)} tone="red" />
+          <Kpi
+            title="GST collected"
+            value={inr(totalGst)}
+            extra={`CGST ${inr(gst.cgst)} · SGST ${inr(gst.sgst)} · IGST ${inr(gst.igst)}`}
+            tone="purple"
+          />
+        </Kpis>
+
+        <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab} />
+
+        {activeTab === "products" && <ProductTable data={report.top_products || []} />}
+        {activeTab === "customer dues" && <DuesTable data={report.customer_dues || []} total={totalDue} />}
+        {activeTab === "daily trend" && <DailyTrendTable data={report.charts?.daily_sales || []} />}
+      </ReportShell>
     </Layout>
   );
 }
 
-const Card = ({ title, value, variant }) => (
-  <div
-    className={`bg-gradient-to-br ${variant} p-8 rounded-3xl shadow-xl border border-gray-200 mt-8 text-center hover:-translate-y-1 transform transition-all duration-300`}
-  >
-    <p className="text-xl font-semibold text-gray-700 mb-3">{title}</p>
-    <h2 className="text-2xl font-bold text-gray-900">
-      ₹
-      {(Number(value) || 0).toLocaleString("en-IN", {
-        minimumFractionDigits: 2,
-      })}
-    </h2>
-  </div>
-);
-
-const SmallCard = ({ label, value , variant}) => (
-  <div className={`bg-gradient-to-br ${variant} p-8 rounded-3xl shadow-xl border mt-8  border-gray-200 hover:-translate-y-1 transform transition-all duration-300`}>
-    <p className="text-xl text-purple-600">{label}</p>
-    <p className="text-2xl font-bold mt-2 text-purple-700">
-      ₹{(Number(value) || 0).toFixed(2)}
-    </p>
-  </div>
-);
-
+const money = (key, cls = "") => ({
+  selector: (row) => Number(row[key]) || 0,
+  sortable: true,
+  right: true,
+  cell: (row) => <span className={`rp-num ${cls}`}>{inr(row[key])}</span>,
+});
 
 const ProductTable = ({ data }) => {
   const columns = [
     {
-      name: "Product Name",
+      name: "#",
+      width: "60px",
+      cell: (row, i) => <span className="rp-rank">{i + 1}</span>,
+    },
+    {
+      name: "Product",
       selector: (row) => row.name,
       sortable: true,
-      wrap: true,
-      cell: (row) => (
-        <span className="text-2xl text-gray-800 font-semibold">
-          {row.name}
-        </span>
-      ),
+      grow: 3,
+      cell: (row) => <span className="rp-strong">{row.name}</span>,
     },
     {
       name: "Qty Sold",
-      selector: (row) => Number(row.total_qty),
+      selector: (row) => Number(row.total_qty) || 0,
       sortable: true,
       right: true,
-      cell: (row) => (
-        <span className="text-2xl font-semibold text-gray-700">
-          {Number(row.total_qty).toFixed(0)}
-        </span>
-      ),
+      cell: (row) => <span className="rp-num">{num(row.total_qty)}</span>,
     },
-    {
-      name: "Total Sales Valuation",
-      selector: (row) => Number(row.total_sales),
-      sortable: true,
-      right: true,
-      cell: (row) => (
-        <span className="text-2xl font-bold text-green-600">
-          ₹{Number(row.total_sales).toFixed(2)}
-        </span>
-      ),
-    },
+    { name: "Sales Value", ...money("total_sales", "rp-strong") },
   ];
-
   return (
-    <div className="bg-white shadow-xl border border-gray-200 rounded-xl overflow-hidden">
+    <Panel title="Top selling products">
       <DataTable
         columns={columns}
         data={data}
         pagination
         highlightOnHover
-        responsive
-        customStyles={{
-          headCells: {
-            style: {
-              fontWeight: 600,
-              fontSize: "16px",
-              color: "#374151",
-              backgroundColor: "#e0f2fe",
-            },
-          },
-          cells: {
-            style: {
-              fontSize: "16px",
-              padding: "14px 16px",
-            },
-          },
-        }}
+        customStyles={rptTableStyles}
+        noDataComponent={<Empty title="No sales in this period" />}
       />
-    </div>
+    </Panel>
   );
 };
 
-const DuesTable = ({ data }) => {
+const DuesTable = ({ data, total }) => {
   const columns = [
     {
-      name: "Customer Name",
+      name: "Customer",
       selector: (row) => row.name,
       sortable: true,
-      wrap: true,
-      cell: (row) => (
-        <span className="text-2xl text-gray-800 font-semibold">
-          {row.name}
-        </span>
-      ),
+      grow: 3,
+      cell: (row) => <span className="rp-strong">{row.name}</span>,
     },
-    {
-      name: "Total Outstanding Balance",
-      selector: (row) => Number(row.total_due),
-      sortable: true,
-      right: true,
-      cell: (row) => (
-        <span className="text-2xl font-bold text-red-600">
-          ₹{Number(row.total_due).toFixed(2)}
-        </span>
-      ),
-    },
+    { name: "Outstanding", ...money("total_due", "rp-red rp-strong") },
   ];
-
   return (
-    <div className="bg-white shadow-xl border border-gray-200 rounded-xl overflow-hidden">
+    <Panel title="Customer dues" meta={`${data.length} customers`}>
       <DataTable
         columns={columns}
         data={data}
         pagination
         highlightOnHover
-        responsive
-        customStyles={{
-          headCells: {
-            style: {
-              fontWeight: 600,
-              fontSize: "16px",
-              color: "#374151",
-              backgroundColor: "#e0f2fe",
-            },
-          },
-          cells: {
-            style: {
-              fontSize: "16px",
-              padding: "14px 16px",
-            },
-          },
-        }}
+        customStyles={rptTableStyles}
+        noDataComponent={<Empty title="No pending dues" text="Every customer has paid in full." />}
       />
-    </div>
+      {data.length > 0 && <Totals items={[["Total outstanding", inr(total), "rp-red"]]} />}
+    </Panel>
   );
 };
 
@@ -612,73 +443,22 @@ const DailyTrendTable = ({ data }) => {
       name: "Date",
       selector: (row) => row.date,
       sortable: true,
-      cell: (row) => (
-        <span className="text-2xl font-semibold text-gray-700">
-          {row.date}
-        </span>
-      ),
+      cell: (row) => <span className="rp-strong">{dateText(row.date)}</span>,
     },
-    {
-      name: "Sales Amount",
-      selector: (row) => Number(row.sales),
-      sortable: true,
-      right: true,
-      cell: (row) => (
-        <span className="text-2xl font-semibold text-gray-900">
-          ₹{Number(row.sales).toFixed(2)}
-        </span>
-      ),
-    },
-    {
-      name: "Received",
-      selector: (row) => Number(row.received),
-      sortable: true,
-      right: true,
-      cell: (row) => (
-        <span className="text-2xl font-bold text-green-600">
-          ₹{Number(row.received).toFixed(2)}
-        </span>
-      ),
-    },
-    {
-      name: "Due",
-      selector: (row) => Number(row.due),
-      sortable: true,
-      right: true,
-      cell: (row) => (
-        <span className="text-2xl font-bold text-red-600">
-          ₹{Number(row.due).toFixed(2)}
-        </span>
-      ),
-    },
+    { name: "Sales", ...money("sales", "rp-strong") },
+    { name: "Received", ...money("received", "rp-green") },
+    { name: "Due", ...money("due", "rp-red") },
   ];
-
   return (
-    <div className="bg-white shadow-xl border border-gray-200 rounded-xl overflow-hidden">
+    <Panel title="Day by day" meta={`${data.length} days`}>
       <DataTable
         columns={columns}
         data={data}
         pagination
         highlightOnHover
-        responsive
-        customStyles={{
-          headCells: {
-            style: {
-              fontWeight: 600,
-              fontSize: "20px",
-              color: "#374151",
-              backgroundColor: "#e0f2fe",
-            },
-          },
-          cells: {
-            style: {
-              fontSize: "16px",
-              padding: "14px 16px",
-            },
-          },
-        }}
+        customStyles={rptTableStyles}
+        noDataComponent={<Empty title="No sales in this period" />}
       />
-    </div>
+    </Panel>
   );
 };
-

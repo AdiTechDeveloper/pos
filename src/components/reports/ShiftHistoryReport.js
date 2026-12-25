@@ -1,13 +1,28 @@
 import React, { useEffect, useState, useCallback } from "react";
 import axios from "axios";
 import DataTable from "react-data-table-component";
-import { Link } from "react-router-dom";
 import Layout from "../layout";
 import { CSVLink } from "react-csv";
 import jsPDF from "jspdf";
-import "jspdf-autotable";
 import autoTable from "jspdf-autotable";
-import { Check ,  RotateCcw, FileSpreadsheet, FileDown } from "lucide-react";
+import { RefreshCw, RotateCcw, FileSpreadsheet, FileDown } from "lucide-react";
+import {
+  ReportShell,
+  ReportHeader,
+  FilterBar,
+  Field,
+  IconButton,
+  SearchInput,
+  Kpis,
+  Kpi,
+  Panel,
+  Pill,
+  Totals,
+  Loading,
+  Empty,
+  inr,
+  rptTableStyles,
+} from "./ReportUI";
 
 
 const BASE_URL = process.env.REACT_APP_API_BASE_URL;
@@ -204,110 +219,79 @@ const ShiftHistory = () => {
   // Discrepancy badge
   const discrepancyBadge = (val) => {
     const d = parseFloat(val || 0);
-    if (Math.abs(d) <= 0.01)
-      return <span style={chip("#dcfce7", "#15803d")}>✓ Balanced</span>;
-    if (d < 0)
-      return (
-        <span style={chip("#fef2f2", "#dc2626")}>
-          ⚠ Short ₹{Math.abs(d).toFixed(2)}
-        </span>
-      );
-    return (
-      <span style={chip("#fff7ed", "#c2410c")}>↑ Excess ₹{d.toFixed(2)}</span>
-    );
+    if (Math.abs(d) <= 0.01) return <Pill tone="green">✓ Balanced</Pill>;
+    if (d < 0) return <Pill tone="red">Short {inr(Math.abs(d))}</Pill>;
+    return <Pill tone="amber">Excess {inr(d)}</Pill>;
   };
+
+  const money = (key, cls = "") => ({
+    selector: (row) => parseFloat(row[key]) || 0,
+    sortable: true,
+    right: true,
+    width: "125px",
+    cell: (row) => <span className={`rp-num ${cls}`}>{inr(row[key])}</span>,
+  });
 
   // Columns
   const columns = [
     {
       name: "#",
-      cell: (row, index) => (currentPage - 1) * perPage + index + 1,
-      width: "55px",
+      cell: (row, index) => <span className="rp-muted">{(currentPage - 1) * perPage + index + 1}</span>,
+      width: "56px",
     },
     {
       name: "Cashier",
       selector: (row) => row.user?.name,
       sortable: true,
-      width: "150px",
+      minWidth: "160px",
       cell: (row) => (
-        <div>
-          <div style={{ fontWeight: 600, fontSize: "13px" }}>
-            {row.user?.name || "—"}
-          </div>
-          <div style={{ color: "#9ca3af", fontSize: "11px" }}>
-            {row.user?.username || ""}
-          </div>
+        <div style={{ padding: "4px 0" }}>
+          <span className="rp-strong">{row.user?.name || "—"}</span>
+          {row.user?.username && <span className="rp-sub">@{row.user.username}</span>}
         </div>
       ),
     },
     {
-      name: "Opened At",
+      name: "Shift",
       selector: (row) => row.created_at,
       sortable: true,
-      width: "160px",
+      minWidth: "190px",
       cell: (row) => (
-        <span style={{ fontSize: "12px" }}>{fmt(row.created_at)}</span>
+        <div style={{ padding: "4px 0" }}>
+          <span>{fmt(row.created_at)}</span>
+          <span className="rp-sub">to {fmt(row.updated_at)}</span>
+        </div>
       ),
     },
+    { name: "Opening", ...money("opening_balance") },
     {
-      name: "Closed At",
-      selector: (row) => row.closed_at,
+      name: "Cash In",
+      selector: (row) => parseFloat(row.cash_collected) || 0,
       sortable: true,
-      width: "160px",
-      cell: (row) => (
-        <span style={{ fontSize: "12px" }}>{fmt(row.updated_at)}</span>
-      ),
-    },
-    {
-      name: "Opening (₹)",
-      selector: (row) => row.opening_balance,
-      sortable: true,
-      width: "120px",
-      cell: (row) => <span>₹{num(row.opening_balance)}</span>,
-    },
-    {
-      name: "Cash In (₹)",
-      selector: (row) => row.cash_collected,
-      sortable: true,
-      width: "120px",
-      cell: (row) => (
-        <span style={{ color: "#16a34a", fontWeight: 600 }}>
-          +₹{num(row.cash_collected)}
-        </span>
-      ),
-    },
-    {
-      name: "Expenses (₹)",
-      selector: (row) => row.other_expenses,
-      sortable: true,
-      width: "120px",
-      cell: (row) => (
-        <span style={{ color: "#dc2626" }}>
-          {parseFloat(row.other_expenses || 0) > 0
-            ? `-₹${num(row.other_expenses)}`
-            : "—"}
-        </span>
-      ),
-    },
-    {
-      name: "Expected (₹)",
-      selector: (row) => row.expected_closing_balance,
-      sortable: true,
+      right: true,
       width: "125px",
-      cell: (row) => <span>₹{num(row.expected_closing_balance)}</span>,
+      cell: (row) => <span className="rp-num rp-green">+{inr(row.cash_collected)}</span>,
     },
     {
-      name: "Actual (₹)",
-      selector: (row) => row.closing_balance,
+      name: "Expenses",
+      selector: (row) => parseFloat(row.other_expenses) || 0,
       sortable: true,
-      width: "115px",
-      cell: (row) => (
-        <span style={{ fontWeight: 700 }}>₹{num(row.closing_balance)}</span>
-      ),
+      right: true,
+      width: "125px",
+      cell: (row) =>
+        parseFloat(row.other_expenses || 0) > 0 ? (
+          <span className="rp-num rp-red" title={row.expense_description || ""}>
+            −{inr(row.other_expenses)}
+          </span>
+        ) : (
+          <span className="rp-muted">—</span>
+        ),
     },
+    { name: "Expected", ...money("expected_closing_balance") },
+    { name: "Counted", ...money("closing_balance", "rp-strong") },
     {
       name: "Status",
-      selector: (row) => row.discrepancy,
+      selector: (row) => parseFloat(row.discrepancy) || 0,
       sortable: true,
       width: "160px",
       cell: (row) => discrepancyBadge(row.discrepancy),
@@ -315,12 +299,9 @@ const ShiftHistory = () => {
     {
       name: "Expense Note",
       selector: (row) => row.expense_description,
-      width: "160px",
-      cell: (row) => (
-        <span style={{ fontSize: "12px", color: "#6b7280" }}>
-          {row.expense_description || "—"}
-        </span>
-      ),
+      minWidth: "160px",
+      wrap: true,
+      cell: (row) => <span className="rp-muted">{row.expense_description || "—"}</span>,
     },
   ];
 
@@ -405,450 +386,118 @@ const ShiftHistory = () => {
 
   return (
     <Layout>
-      <div className="main-content-inner">
-        <div className="main-content-wrap">
-          {/* Title */}
-          <div className="flex items-center flex-wrap justify-between gap20 mb-27">
-              <div className="flex items-center flex-wrap justify-between gap20 mb-27">
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-            <span
-              style={{
-                width: "5px",
-                height: "34px",
-                borderRadius: "999px",
-                background: "linear-gradient(180deg, #2f63f6, #1f49dd)",
-                display: "inline-block",
-              }}
-            />
-            <div>
-              <h3
-                style={{
-                  fontSize: "24px",
-                  fontWeight: 800,
-                  color: "#111827",
-                  margin: 0,
-                  lineHeight: 1.2,
+      <ReportShell>
+        <ReportHeader
+          title="Shift History Report"
+          subtitle="Cash drawer opening, closing and shortages for every cashier shift"
+          crumb="Shift History"
+        />
+
+        <FilterBar
+          actions={
+            <>
+              <IconButton
+                tone="blue"
+                title="Refresh"
+                onClick={() => {
+                  fetchReport();
+                  fetchTotalSales();
                 }}
+                disabled={loading}
               >
-                Shift History Report
-              </h3>
-
-            </div>
-          </div>
-
-        </div>
-            <ul className="breadcrumbs flex items-center flex-wrap justify-start gap10">
-              <li>
-                <Link to="/">
-                  <div className="text-tiny">Dashboard</div>
-                </Link>
-              </li>
-              <li>
-                <i className="icon-chevron-right" />
-              </li>
-              <li>
-                <div className="text-tiny">Shift History Report</div>
-              </li>
-            </ul>
-          </div>
-
-          {/* Summary Cards */}
-          <div
-            style={{
-              display: "flex",
-              gap: "16px",
-              marginBottom: "20px",
-              flexWrap: "wrap",
-            }}
-          >
-            {[
-              {
-                label: "Total Shifts",
-                value: summary.totalShifts,
-                bg: "#eff6ff",
-                border: "#bfdbfe",
-                color: "#1d4ed8",
-              },
-              {
-                label: "Total Sales (Day)",
-                value: salesLoading ? "…" : `₹${totalSales.toFixed(2)}`,
-                bg: "#ecfeff",
-                border: "#a5f3fc",
-                color: "#0e7490",
-              },
-              {
-                label: "Total Cash Collected",
-                value: `₹${summary.totalCashCollected.toFixed(2)}`,
-                bg: "#f0fdf4",
-                border: "#bbf7d0",
-                color: "#15803d",
-              },
-              {
-                label: "Total Expenses",
-                value: `₹${summary.totalExpenses.toFixed(2)}`,
-                bg: "#fff1f2",
-                border: "#fecdd3",
-                color: "#be123c",
-              },
-              {
-                label: "Net Discrepancy",
-                value: `₹${summary.totalDiscrepancy.toFixed(2)}`,
-                bg: summary.totalDiscrepancy < 0 ? "#fef2f2" : "#fff7ed",
-                border: summary.totalDiscrepancy < 0 ? "#fecaca" : "#fed7aa",
-                color: summary.totalDiscrepancy < 0 ? "#dc2626" : "#c2410c",
-              },
-            ].map(({ label, value, bg, border, color }) => (
-              <div
-                key={label}
-                className="wg-box"
-                style={{
-                  background: bg,
-                  border: `1px solid ${border}`,
-                  borderRadius: "8px",
-                  padding: "12px 10px",
-                  flex: "1 1 200px",
-                  maxWidth: "220px",
-                  alignItems:"center"
-                }}
+                <RefreshCw size={17} className={loading ? "animate-spin" : ""} />
+              </IconButton>
+              <IconButton tone="gray" title="Clear filters" onClick={handleClearFilters}>
+                <RotateCcw size={17} />
+              </IconButton>
+              <CSVLink
+                data={exportData}
+                filename={`shift-history-${filters.from_date}.csv`}
+                title="Export as CSV"
+                className="rp-icon-btn is-green"
               >
-                <p
-                  style={{
-                    fontSize: "12px",
-                    color,
-                    margin: "0 0 5px",
-                    fontWeight: 700,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.5px",
-                  }}
-                >
-                  {label}
-                </p>
-                <h3
-                  style={{
-                    fontSize: "26px",
-                    fontWeight: 800,
-                    color,
-                    margin: 0,
-                  }}
-                >
-                  {value}
-                </h3>
-              </div>
-            ))}
-          </div>
-
-          {/* Filters */}
-              <div className="wg-box mb-20" style={{ padding: "16px 20px" }}>
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "row",
-            gap: "12px",
-            alignItems: "flex-end",
-            flexWrap: "nowrap",
-          }}
+                <FileSpreadsheet size={17} />
+              </CSVLink>
+              <IconButton tone="red" title="Export as PDF" onClick={exportToPDF}>
+                <FileDown size={17} />
+              </IconButton>
+            </>
+          }
         >
-          <div style={{ flex: 1, minWidth: "120px" }}>
-            <label
-              style={{
-                fontSize: "14px",
-                fontWeight: "700",
-                color: "#64748b",
-                display: "block",
-                marginBottom: "6px",
-                textTransform: "uppercase",
-              }}
-            >
-              START DATE
-            </label>
-            <input
-              type="date"
-              name="from_date"
-              className="form-control"
-              style={{
-                height: "40px",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                fontSize: "13px",
-                padding: "0 10px",
-                width: "100%",
-              }}
-              value={filters.from_date}
-              onChange={handleFilterChange}
-            />
-          </div>
-
-          <div style={{ flex: 1, minWidth: "120px" }}>
-            <label
-              style={{
-                fontSize: "14px",
-                fontWeight: "700",
-                color: "#64748b",
-                display: "block",
-                marginBottom: "6px",
-                textTransform: "uppercase",
-              }}
-            >
-              END DATE
-            </label>
-            <input
-              type="date"
-              name="to_date"
-              className="form-control"
-              style={{
-                height: "40px",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                fontSize: "13px",
-                padding: "0 10px",
-                width: "100%",
-              }}
-              value={filters.to_date}
-              onChange={handleFilterChange}
-            />
-          </div>
-
-          <div style={{ flex: 1, minWidth: "130px" }}>
-            <label
-              style={{
-                fontSize: "14px",
-                fontWeight: "700",
-                color: "#64748b",
-                display: "block",
-                marginBottom: "6px",
-                textTransform: "uppercase",
-              }}
-            >
-              CASHIER
-            </label>
-            <select
-              name="cashier_id"
-              className="form-control"
-              value={filters.cashier_id}
-              onChange={handleFilterChange}
-              style={{
-                height: "50px",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                fontSize: "13px",
-                width: "100%",
-              }}
-            >
+          <Field label="Start Date">
+            <input type="date" name="from_date" value={filters.from_date} onChange={handleFilterChange} />
+          </Field>
+          <Field label="End Date">
+            <input type="date" name="to_date" value={filters.to_date} onChange={handleFilterChange} />
+          </Field>
+          <Field label="Cashier">
+            <select name="cashier_id" value={filters.cashier_id} onChange={handleFilterChange}>
               <option value="">All Cashiers</option>
               {staffList.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
+                <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
-          </div>
+          </Field>
+        </FilterBar>
 
-          <div style={{ display: "flex", gap: "8px" }}>
-            <button
-              type="button"
-              onClick={() => {
-                fetchReport();
-                fetchTotalSales();
-              }}
-              title="Apply Filters"
-              className="flex items-center justify-center bg-green-600 text-white w-[40px] h-[40px] rounded-xl shadow-md hover:bg-green-700 transition-all"
-            >
-              <Check size={20} />
-            </button>
-            <button
-              type="button"
-              onClick={handleClearFilters}
-              title="Clear Filters"
-              className="flex items-center justify-center bg-slate-100 text-slate-600 border border-slate-300 w-[40px] h-[40px] rounded-xl hover:bg-slate-200 transition-all"
-            >
-              <RotateCcw size={18} />
-            </button>
-          </div>
+        <Kpis cols={5}>
+          <Kpi title="Shifts" value={summary.totalShifts} tone="slate" />
+          <Kpi title="Total sales" value={salesLoading ? "…" : inr(totalSales)} tone="blue" />
+          <Kpi title="Cash collected" value={inr(summary.totalCashCollected)} tone="green" />
+          <Kpi title="Expenses" value={inr(summary.totalExpenses)} tone="amber" />
+          <Kpi
+            title="Net difference"
+            value={inr(summary.totalDiscrepancy)}
+            extra={
+              Math.abs(summary.totalDiscrepancy) <= 0.01
+                ? "Drawer balanced"
+                : summary.totalDiscrepancy < 0
+                  ? "Cash short"
+                  : "Cash excess"
+            }
+            tone={summary.totalDiscrepancy < -0.01 ? "red" : Math.abs(summary.totalDiscrepancy) <= 0.01 ? "green" : "amber"}
+          />
+        </Kpis>
 
-          <div style={{ display: "flex", gap: "8px" }}>
-            <CSVLink
-              data={exportData}
-              filename={`shift-history-${filters.from_date}.csv`}
-              title="Export as CSV"
-              className="flex items-center justify-center bg-green-600 text-white w-[40px] h-[40px] rounded-xl hover:bg-green-700 transition-all"
-            >
-              <FileSpreadsheet size={20} />
-            </CSVLink>
-
-            <button
-              type="button"
-              onClick={exportToPDF}
-              title="Export as PDF"
-              className="flex items-center justify-center bg-red-600 text-white w-[40px] h-[40px] rounded-xl hover:bg-red-700 transition-all"
-            >
-              <FileDown size={20} />
-            </button>
-          </div>
-        </div>
-      </div>
-
-          {/* Table */}
-          <div className="wg-box">
-            <div className="flex items-center justify-between gap10 flex-wrap mb-3">
-              <div className="wg-filter flex-grow">
-                <form
-                  className="form-search"
-                  onSubmit={(e) => e.preventDefault()}
-                >
-                  <fieldset className="name">
-                    <input
-                      type="text"
-                      placeholder="Search by cashier name or username..."
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                    />
-                  </fieldset>
-                </form>
-              </div>
-            </div>
-
-            <DataTable
-              columns={columns}
-              data={filteredRecords}
-              pagination
-              paginationPerPage={perPage}
-              onChangePage={(page) => setCurrentPage(page)}
-              highlightOnHover
-              pointerOnHover
-              responsive
-              progressPending={loading}
-              noDataComponent={
-                <div
-                  style={{
-                    padding: "40px",
-                    textAlign: "center",
-                    color: "#9ca3af",
-                  }}
-                >
-                  <p style={{ fontSize: "14px", fontWeight: 500 }}>
-                    No shift records found
-                  </p>
-                </div>
-              }
-              customStyles={{
-                headCells: {
-                  style: {
-                    fontWeight: "bold",
-                    fontSize: "12px",
-                    background: "#f9fafb",
-                  },
-                },
-                rows: { style: { fontSize: "13px" } },
-              }}
+        <Panel
+          title="Shifts"
+          meta={`${filteredRecords.length} shifts`}
+          right={
+            <SearchInput
+              placeholder="Search cashier name or username..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
             />
-
-            {filteredRecords.length > 0 && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  background: "#f9fafb",
-                  borderTop: "2px solid #e5e7eb",
-                  padding: "12px 16px",
-                  flexWrap: "wrap",
-                  gap: "8px",
-                }}
-              >
-                <div
-                  style={{
-                    flex: "0 0 55px",
-                    fontWeight: 800,
-                    fontSize: "13px",
-                  }}
-                >
-                  Σ
-                </div>
-                <div
-                  style={{
-                    flex: "0 0 150px",
-                    fontWeight: 800,
-                    fontSize: "13px",
-                  }}
-                >
-                  TOTAL
-                </div>
-                <div style={{ flex: "0 0 160px" }} />
-                <div style={{ flex: "0 0 160px" }} />
-                <div
-                  style={{
-                    flex: "0 0 120px",
-                    fontWeight: 700,
-                    fontSize: "13px",
-                  }}
-                >
-                  ₹{summary.totalOpening.toFixed(2)}
-                </div>
-                <div
-                  style={{
-                    flex: "0 0 120px",
-                    fontWeight: 700,
-                    fontSize: "13px",
-                    color: "#16a34a",
-                  }}
-                >
-                  +₹{summary.totalCashCollected.toFixed(2)}
-                </div>
-                <div
-                  style={{
-                    flex: "0 0 120px",
-                    fontWeight: 700,
-                    fontSize: "13px",
-                    color: "#dc2626",
-                  }}
-                >
-                  -₹{summary.totalExpenses.toFixed(2)}
-                </div>
-                <div
-                  style={{
-                    flex: "0 0 125px",
-                    fontWeight: 700,
-                    fontSize: "13px",
-                  }}
-                >
-                  ₹{summary.totalExpected.toFixed(2)}
-                </div>
-                <div
-                  style={{
-                    flex: "0 0 115px",
-                    fontWeight: 800,
-                    fontSize: "13px",
-                  }}
-                >
-                  ₹{summary.totalActual.toFixed(2)}
-                </div>
-                <div
-                  style={{
-                    flex: "0 0 160px",
-                    fontWeight: 700,
-                    fontSize: "13px",
-                    color: summary.totalDiscrepancy < 0 ? "#dc2626" : "#15803d",
-                  }}
-                >
-                  ₹{summary.totalDiscrepancy.toFixed(2)}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+          }
+        >
+          <DataTable
+            columns={columns}
+            data={filteredRecords}
+            pagination
+            paginationPerPage={perPage}
+            onChangePage={(page) => setCurrentPage(page)}
+            highlightOnHover
+            progressPending={loading}
+            progressComponent={<Loading text="Loading shifts..." />}
+            noDataComponent={<Empty title="No shift records found" />}
+            customStyles={rptTableStyles}
+          />
+          {filteredRecords.length > 0 && (
+            <Totals
+              items={[
+                ["Opening", inr(summary.totalOpening)],
+                ["Cash in", inr(summary.totalCashCollected), "rp-green"],
+                ["Expenses", inr(summary.totalExpenses), "rp-red"],
+                ["Expected", inr(summary.totalExpected)],
+                ["Counted", inr(summary.totalActual)],
+                ["Difference", inr(summary.totalDiscrepancy), summary.totalDiscrepancy < -0.01 ? "rp-red" : "rp-green"],
+              ]}
+            />
+          )}
+        </Panel>
+      </ReportShell>
     </Layout>
   );
 };
 
 export default ShiftHistory;
-
-const chip = (bg, color) => ({
-  background: bg,
-  color,
-  borderRadius: "20px",
-  padding: "2px 10px",
-  fontSize: "12px",
-  fontWeight: 600,
-  whiteSpace: "nowrap",
-  display: "inline-block",
-});

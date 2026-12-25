@@ -1,0 +1,468 @@
+/*
+ * Shared look for every page in components/reports.
+ * Everything is scoped under .rp-shell so nothing leaks into the rest of the POS.
+ * Use the components in ReportUI.js rather than these classes directly where you can.
+ */
+
+.rp-shell {
+  --rp-main: var(--Main, #2275fc);
+  --rp-ink: #0f172a;
+  --rp-text: #334155;
+  --rp-muted: #64748b;
+  --rp-faint: #94a3b8;
+  --rp-line: #e6ebf2;
+  --rp-soft: #f8fafc;
+  --rp-bg: #f5f7fb;
+
+  box-sizing: border-box;
+  /* .main-content is a 100vh flex column. Without flex-shrink: 0 this box
+     shrinks to its min-height, the content spills out of it and the bottom
+     padding is lost, so the fixed footer covers the last rows. */
+  flex: 1 0 auto;
+  min-height: calc(100vh - 150px);
+  /* The app footer (.bottom-page) is position: fixed, about 70px tall.
+     Leave room under the last panel so it never hides behind it. */
+  padding: 18px 20px 110px;
+  background: var(--rp-bg);
+  color: var(--rp-ink);
+  font-size: 14px;
+}
+.rp-shell *,
+.rp-shell *::before,
+.rp-shell *::after { box-sizing: border-box; }
+
+/* ---------- header ---------- */
+.rp-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.rp-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: var(--rp-ink);
+}
+.rp-subtitle { margin: 3px 0 0; font-size: 14px; color: var(--rp-muted); }
+.rp-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--rp-faint);
+}
+.rp-crumbs a { color: var(--rp-muted); text-decoration: none; }
+.rp-crumbs a:hover { color: var(--rp-main); }
+.rp-crumbs .is-current { color: var(--rp-ink); font-weight: 600; }
+
+/* ---------- cards ---------- */
+.rp-card,
+.rp-panel,
+.rp-kpi {
+  background: #fff;
+  border: 1px solid var(--rp-line);
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+/* ---------- filters ---------- */
+.rp-filters {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.rp-filter-fields { display: flex; flex-wrap: wrap; gap: 12px; flex: 1; min-width: 0; }
+.rp-field { display: flex; flex-direction: column; min-width: 160px; flex: 0 1 200px; }
+.rp-field.is-wide { flex-basis: 280px; }
+.rp-field label,
+.rp-field .rp-label {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rp-muted);
+}
+.rp-shell .rp-field select,
+.rp-shell .rp-field input,
+.rp-shell .rp-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #dbe3ed;
+  border-radius: 8px;
+  background: #fbfcfe;
+  color: var(--rp-ink);
+  font-size: 14px;
+  font-weight: 500;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.rp-shell .rp-field select:focus,
+.rp-shell .rp-field input:focus,
+.rp-shell .rp-input:focus {
+  outline: none;
+  border-color: var(--rp-main);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(34, 117, 252, 0.12);
+}
+.rp-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.rp-icon-btn {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 9px;
+  color: #fff;
+  cursor: pointer;
+  transition: filter 0.15s, transform 0.15s;
+}
+.rp-icon-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.rp-icon-btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+.rp-icon-btn.is-blue { background: var(--rp-main); }
+.rp-icon-btn.is-green { background: #16a34a; }
+.rp-icon-btn.is-red { background: #dc2626; }
+.rp-icon-btn.is-gray { background: #fff; color: var(--rp-text); border: 1px solid #dbe3ed; }
+
+.rp-btn {
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 9px;
+  background: var(--rp-main);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.rp-btn:hover { filter: brightness(1.06); }
+.rp-btn.is-light { background: #eff6ff; color: #1d4ed8; }
+
+.rp-search {
+  position: relative;
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+.rp-search svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--rp-faint);
+  pointer-events: none;
+}
+.rp-shell .rp-search input { padding-left: 38px; }
+
+/* ---------- KPI cards ---------- */
+.rp-kpis {
+  display: grid;
+  grid-template-columns: repeat(var(--rp-kpi-cols, 4), minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.rp-kpi {
+  min-width: 0;
+  container-type: inline-size;
+  padding: 14px 16px;
+  border-left: 3px solid var(--kc, var(--rp-main));
+}
+.rp-kpi-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rp-muted);
+}
+.rp-kpi-value {
+  margin: 0;
+  font-size: clamp(19px, 1.6vw, 24px);
+  /* shrink with the card so 6-up rows still show full amounts */
+  font-size: clamp(14px, 11.5cqi, 24px);
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--kc, var(--rp-main));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-kpi-extra { margin: 6px 0 0; font-size: 12px; font-weight: 600; color: var(--rp-muted); }
+.tone-blue { --kc: #2275fc; }
+.tone-amber { --kc: #d97706; }
+.tone-green { --kc: #059669; }
+.tone-teal { --kc: #0d9488; }
+.tone-red { --kc: #dc2626; }
+.tone-purple { --kc: #7c3aed; }
+.tone-slate { --kc: #334155; }
+
+/* ---------- tabs ---------- */
+.rp-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 4px;
+  margin-bottom: 14px;
+  background: #fff;
+  border: 1px solid var(--rp-line);
+  border-radius: 10px;
+}
+.rp-tab {
+  padding: 9px 16px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--rp-muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.rp-tab:hover { background: #f1f5f9; color: var(--rp-ink); }
+.rp-tab.is-active { background: var(--rp-main); color: #fff; }
+
+/* ---------- panels and tables ---------- */
+.rp-panel { overflow: hidden; margin-bottom: 14px; }
+.rp-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-bottom: 1px solid #eef2f6;
+}
+.rp-panel-title { margin: 0; font-size: 17px; font-weight: 700; color: var(--rp-ink); }
+.rp-panel-meta { font-size: 13px; font-weight: 600; color: var(--rp-muted); }
+/* Right side of a panel head (search + buttons) takes the free space and stays on one line when it fits */
+.rp-panel-head > .rp-actions { flex: 1 1 auto; justify-content: flex-end; }
+.rp-panel-body { padding: 16px 18px; }
+.rp-table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+.rp-shell .rdt_TableHeadRow { min-height: 46px; }
+.rp-shell .rdt_TableCol_Sortable,
+.rp-shell .rdt_TableCol div { white-space: nowrap; }
+.rp-shell .rdt_Pagination { min-height: 52px; border-top: 1px solid #eef2f6; color: var(--rp-muted); }
+
+.rp-strong { color: var(--rp-ink); font-weight: 700; }
+.rp-green { color: #059669; font-weight: 700; }
+.rp-red { color: #dc2626; font-weight: 700; }
+.rp-amber { color: #b45309; font-weight: 700; }
+.rp-muted { color: var(--rp-faint); }
+.rp-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rp-sub { display: block; margin-top: 2px; font-size: 12px; color: var(--rp-faint); }
+.rp-sub.rp-red { color: #dc2626; }
+
+.rp-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-transform: capitalize;
+}
+.rp-pill.is-green { background: #dcfce7; color: #15803d; }
+.rp-pill.is-amber { background: #fef3c7; color: #b45309; }
+.rp-pill.is-red { background: #fee2e2; color: #b91c1c; }
+.rp-pill.is-blue { background: #dbeafe; color: #1d4ed8; }
+.rp-pill.is-purple { background: #ede9fe; color: #6d28d9; }
+.rp-pill.is-gray { background: #e2e8f0; color: #475569; }
+
+.rp-link-btn {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rp-link-btn:hover { background: #dbeafe; }
+
+/* Totals strip under a table */
+.rp-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 14px;
+  padding: 14px 18px;
+  background: var(--rp-soft);
+  border-top: 1px solid #eef2f6;
+}
+.rp-total-item { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rp-total-item span {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rp-muted);
+}
+.rp-total-item strong { font-size: 18px; color: var(--rp-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rp-total-item strong.rp-green { color: #059669; }
+.rp-total-item strong.rp-red { color: #dc2626; }
+
+/* Label / amount rows (GST summaries, payment lists) */
+.rp-rows { padding: 4px 18px 8px; }
+.rp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid #eef2f6;
+}
+.rp-row:last-child { border-bottom: none; }
+.rp-row-label { font-size: 14px; font-weight: 600; color: var(--rp-text); }
+.rp-row-label small { display: block; margin-top: 1px; font-size: 12px; font-weight: 500; color: var(--rp-faint); }
+.rp-row-value { font-size: 16px; font-weight: 700; color: var(--rp-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rp-row.is-total { border-top: 2px solid #e2e8f0; border-bottom: none; margin-top: 2px; }
+.rp-row.is-total .rp-row-label { color: var(--rp-ink); font-weight: 800; }
+.rp-row.is-total .rp-row-value { font-size: 18px; font-weight: 800; }
+
+.rp-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.rp-grid-2 > .rp-panel { margin-bottom: 0; }
+.rp-stack { display: flex; flex-direction: column; gap: 14px; }
+
+/* Progress bar */
+.rp-bar { height: 6px; border-radius: 999px; background: #eef2f6; overflow: hidden; }
+.rp-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--kc, var(--rp-main)); }
+
+/* ---------- loading / empty ---------- */
+.rp-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 56px 24px;
+  color: var(--rp-muted);
+  text-align: center;
+}
+.rp-empty.is-card { background: #fff; border: 1px solid var(--rp-line); border-radius: 12px; }
+.rp-empty h4 { margin: 8px 0 0; font-size: 17px; font-weight: 700; color: var(--rp-ink); }
+.rp-empty p { margin: 0; font-size: 14px; }
+.rp-spinner {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 4px solid #dbeafe;
+  border-top-color: var(--rp-main);
+  animation: rpSpin 0.8s linear infinite;
+}
+@keyframes rpSpin { to { transform: rotate(360deg); } }
+
+/* ---------- modal ---------- */
+.rp-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.5);
+}
+.rp-modal {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  max-height: 80vh;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 25px 60px rgba(15, 23, 42, 0.3);
+}
+.rp-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid #eef2f6;
+}
+.rp-modal-head h3 { margin: 0; font-size: 17px; font-weight: 700; color: var(--rp-ink); }
+.rp-modal-close { border: none; background: transparent; font-size: 26px; line-height: 1; color: var(--rp-faint); cursor: pointer; }
+.rp-modal-close:hover { color: var(--rp-ink); }
+.rp-modal-body { flex: 1; padding: 16px 18px; overflow-y: auto; }
+
+/* ---------- responsive ---------- */
+/* --rp-kpi-cols / --rp-kpi-cols-md are set by <Kpis cols> in ReportUI.js */
+@media (max-width: 1280px) {
+  .rp-kpis { grid-template-columns: repeat(var(--rp-kpi-cols-md, 3), minmax(0, 1fr)); }
+}
+@media (max-width: 1100px) {
+  .rp-grid-2 { grid-template-columns: 1fr; }
+}
+@media (max-width: 768px) {
+  .rp-shell { margin: -15px; padding: 12px 12px 140px; }
+  .rp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .rp-kpi { padding: 11px 12px; }
+  .rp-kpi-value { font-size: clamp(14px, 11.5cqi, 18px); }
+  .rp-filters { align-items: stretch; }
+  .rp-filter-fields { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .rp-field { min-width: 0; }
+  .rp-actions { justify-content: flex-end; width: 100%; }
+  .rp-tabs { display: flex; overflow-x: auto; flex-wrap: nowrap; }
+  .rp-tab { flex: 0 0 auto; }
+  .rp-title { font-size: 21px; }
+}
+@media (max-width: 420px) {
+  .rp-filter-fields { grid-template-columns: 1fr; }
+}
+
+/* ---------- tiles (hourly, payment methods) ---------- */
+.rp-shell .rp-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.rp-shell .rp-tile { border: 1px solid var(--rp-line); border-radius: 10px; padding: 10px 12px; background: #fff; }
+.rp-shell .rp-tile-label { font-size: 12px; font-weight: 600; color: var(--rp-muted); text-transform: uppercase; letter-spacing: .03em; }
+.rp-shell .rp-tile-value { margin: 3px 0 8px; font-size: 16px; font-weight: 700; color: var(--rp-ink); font-variant-numeric: tabular-nums; }
+.rp-shell .rp-rank { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-right: 10px; border-radius: 6px; background: #eef2f6; color: var(--rp-muted); font-size: 12px; font-weight: 700; flex: none; }
+.rp-shell .rp-row-left { display: flex; align-items: center; min-width: 0; }
+
+/* ---------- list + detail layout (Supplier Tracking) ---------- */
+.rp-shell .rp-split { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 14px; align-items: start; }
+.rp-shell .rp-split > * { min-width: 0; }
+.rp-shell .rp-list { max-height: 680px; overflow-y: auto; padding: 6px 8px 10px; }
+.rp-shell .rp-list-item {
+  display: block;
+  width: 100%;
+  padding: 10px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.rp-shell .rp-list-item + .rp-list-item { margin-top: 2px; }
+.rp-shell .rp-list-item:hover { background: #f8fafc; }
+.rp-shell .rp-list-item.is-active { background: #eff6ff; border-color: #bfdbfe; }
+.rp-shell .rp-list-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.rp-shell .rp-list-name { overflow: hidden; font-size: 14px; font-weight: 700; color: var(--rp-ink); text-overflow: ellipsis; white-space: nowrap; }
+.rp-shell .rp-list-amt { font-size: 14px; font-weight: 700; color: var(--rp-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rp-shell .rp-list-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--rp-muted); }
+.rp-shell .rp-input.is-compact { width: auto; height: 34px; padding: 0 10px; }
+@media (max-width: 1100px) {
+  .rp-shell .rp-split { grid-template-columns: 1fr; }
+  .rp-shell .rp-list { max-height: 360px; }
+}

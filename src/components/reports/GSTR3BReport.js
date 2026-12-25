@@ -1,9 +1,19 @@
 import React, { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import Layout from "../layout";
-import { Link } from "react-router-dom";
 import { useAppData } from "../../context/AppDataContext";
-import { RefreshCw, FileSpreadsheet, FileDown } from "lucide-react";
+import {
+  ReportShell,
+  ReportHeader,
+  FilterBar,
+  Field,
+  ReportActions,
+  Panel,
+  AmountRow,
+  Loading,
+  Empty,
+  inr,
+} from "./ReportUI";
 
 const BASE_URL = process.env.REACT_APP_API_BASE_URL;
 
@@ -57,231 +67,133 @@ export default function GSTR3BReport() {
     handleFetch();
   }, [handleFetch]);
 
-  const SummaryTable = ({ title, data, colorClass }) => (
-    <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm hover:shadow-md transition-shadow">
-      <h2
-        className={`text-3xl font-black uppercase tracking-wider mb-4 ${colorClass}`}
+  // "total_gst" -> "Total GST"
+  const labelOf = (key) =>
+    key
+      .replace(/_/g, " ")
+      .replace(/\b(gst|cgst|sgst|igst|itc)\b/gi, (m) => m.toUpperCase())
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+
+  const SummaryPanel = ({ title, hint, data, tone }) => {
+    const entries = Object.entries(data || {});
+    // Total rows go last and are shown bold
+    const rows = [
+      ...entries.filter(([k]) => !/total/i.test(k)),
+      ...entries.filter(([k]) => /total/i.test(k)),
+    ];
+
+    return (
+      <Panel
+        title={<span className={`rp-${tone}`}>{title}</span>}
+        meta={hint}
       >
-        {title}
-      </h2>
-      <div className="grid gap-4 mt-6">
-        {Object.entries(data).map(([key, value]) => {
-          const numValue = parseFloat(value || 0);
-          const isNegative = numValue < 0;
-
-          return (
-            <div
-              key={key}
-              className="group relative flex items-center justify-between p-5 bg-white border border-slate-100 rounded-3xl shadow-sm hover:shadow-xl hover:border-indigo-100 transition-all duration-300 overflow-hidden"
-            >
-              <div
-                className={`absolute -right-4 -top-4 w-24 h-24 rounded-full blur-3xl opacity-0 group-hover:opacity-20 transition-opacity duration-500 ${isNegative ? "bg-rose-500" : "bg-emerald-500"}`}
-              ></div>
-
-              <div className="flex flex-col">
-                <span className="text-2xl font-black text-slate-400 uppercase tracking-[0.15em] mb-1">
-                  {key.replace(/_/g, " ")}
-                </span>
-                <div className="flex items-center gap-2">
-                  <div
-                    className={`w-2 h-2 rounded-full animate-pulse ${isNegative ? "bg-rose-500" : "bg-emerald-500"}`}
-                  ></div>
-                  <span className="text-xl font-bold text-slate-500">
-                    Breakdown Entry
-                  </span>
-                </div>
-              </div>
-
-              <div className="text-right z-10">
-                <div
-                  className={`inline-flex items-center px-4 py-2 rounded-2xl font-black text-3xl transition-all duration-300 ${isNegative
-                      ? "text-rose-600 bg-rose-50 shadow-[inset_0_0_10px_rgba(225,29,72,0.05)]"
-                      : "text-emerald-600 bg-emerald-50/50"
-                    }`}
-                >
-                  {isNegative ? (
-                    <span className="mr-2 text-xl">▼</span>
-                  ) : (
-                    <span className="mr-2 text-xl">▲</span>
-                  )}
-                  <span className="text-xl mr-1 font-bold">₹</span>
-                  {Math.abs(numValue).toLocaleString("en-IN", {
-                    minimumFractionDigits: 2,
-                  })}
-                </div>
-                <p className={`text-[10px] font-bold uppercase mt-1 pr-2 tracking-widest ${isNegative ? "text-rose-400" : "text-emerald-400"}`}>
-                  {isNegative ? "Liability / Reversal" : "Available / Taxable"}
-                </p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
+        {rows.length === 0 ? (
+          <Empty title="Nothing to show" />
+        ) : (
+          <div className="rp-rows">
+            {rows.map(([key, value]) => {
+              const n = parseFloat(value || 0);
+              return (
+                <AmountRow
+                  key={key}
+                  label={labelOf(key)}
+                  value={inr(n)}
+                  total={/total/i.test(key)}
+                  valueClass={n < 0 ? "rp-red" : ""}
+                />
+              );
+            })}
+          </div>
+        )}
+      </Panel>
+    );
+  };
 
   return (
     <Layout>
-      <div className="main-content-inner">
-        <div className="main-content-wrap">
-        
-          <div className="flex justify-between items-center mb-8">
-            <div className="flex items-center flex-wrap justify-between gap20 mb-27">
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                <span
-                  style={{
-                    width: "5px",
-                    height: "34px",
-                    borderRadius: "999px",
-                    background: "linear-gradient(180deg, #2f63f6, #1f49dd)",
-                    display: "inline-block",
-                  }}
-                />
-                <div>
-                  <h3
-                    style={{
-                      fontSize: "24px",
-                      fontWeight: 800,
-                      color: "#111827",
-                      margin: 0,
-                      lineHeight: 1.2,
-                    }}
-                  >
-                    GSTR3B Summary
-                  </h3>
+      <ReportShell>
+        <ReportHeader
+          title="GSTR-3B Summary"
+          subtitle="Tax on sales, input tax credit and the GST payable for the period"
+          crumb="GSTR-3B"
+        />
 
-                </div>
-              </div>
+        <FilterBar
+          actions={
+            <ReportActions onRefresh={handleFetch} refreshing={loading} />
+          }
+        >
+          <Field label="Branch">
+            <select
+              value={filters.branch_id}
+              onChange={(e) =>
+                setFilters({ ...filters, branch_id: e.target.value })
+              }
+            >
+              <option value="">
+                {user_data?.user?.role?.toLowerCase() === "admin"
+                  ? "All Branches"
+                  : "Select Branch"}
+              </option>
+              {branchList.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.branch_name || b.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Start Date">
+            <input
+              type="date"
+              value={filters.start_date}
+              onChange={(e) =>
+                setFilters({ ...filters, start_date: e.target.value })
+              }
+            />
+          </Field>
+          <Field label="End Date">
+            <input
+              type="date"
+              value={filters.end_date}
+              onChange={(e) =>
+                setFilters({ ...filters, end_date: e.target.value })
+              }
+            />
+          </Field>
+        </FilterBar>
 
-            </div>
-            <ul className="breadcrumbs flex items-center flex-wrap justify-start gap-2 mt-2">
-              <li className="text-slate-500 font-medium hover:text-indigo-600">
-                <Link to="/">Dashboard</Link>
-              </li>
-              <li>
-                <i className="icon-chevron-right text-xs text-slate-400"></i>
-              </li>
-              <li className="text-slate-500 font-medium">Reports</li>
-              <li>
-                <i className="icon-chevron-right text-xs text-slate-400"></i>
-              </li>
-              <li className="text-indigo-600 font-black">GSTR-3B</li>
-            </ul>
+        {loading && !summary ? (
+          <Loading text="Fetching GSTR-3B..." />
+        ) : summary ? (
+          <div className="rp-grid-2" style={{ opacity: loading ? 0.5 : 1 }}>
+            <SummaryPanel
+              title="Outward supplies (sales)"
+              hint="Tax collected on sales"
+              data={summary.outward_supplies}
+              tone="strong"
+            />
+            <SummaryPanel
+              title="Inward supplies (ITC)"
+              hint="Tax paid on purchases"
+              data={summary.inward_supplies}
+              tone="strong"
+            />
+            <SummaryPanel
+              title="Net tax payable"
+              hint="Sales tax minus ITC"
+              data={summary.net_tax_payable}
+              tone="red"
+            />
+            <SummaryPanel
+              title="ITC status"
+              data={summary.itc_summary}
+              tone="amber"
+            />
           </div>
-
-          <div className="wg-box mb-10 shadow-xl rounded-3xl p-8 border border-slate-200 bg-white">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-              <div className="flex flex-col">
-                <label className="text-xl font-bold text-slate-500 uppercase mb-2 ml-1">
-                  Branch
-                </label>
-                <select
-                  className="w-full h-[55px] bg-slate-50 border border-slate-300 rounded-2xl px-4 text-2xl font-semibold text-slate-900 outline-none focus:ring-4 focus:ring-indigo-100 transition-all cursor-pointer"
-                  value={filters.branch_id}
-                  onChange={(e) =>
-                    setFilters({ ...filters, branch_id: e.target.value })
-                  }
-                >
-                  <option value="">
-                    {user_data?.user?.role?.toLowerCase() === "admin"
-                      ? "All Branches"
-                      : "Select Branch"}
-                  </option>
-                  {branchList.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.branch_name || b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex flex-col">
-                <label className="text-xl font-bold text-slate-500 uppercase mb-2 ml-1">
-                  Start Date
-                </label>
-                <input
-                  type="date"
-                  className="w-full h-[55px] bg-slate-50 border border-slate-300 rounded-2xl px-4 text-2xl font-semibold text-slate-900 outline-none focus:ring-4 focus:ring-indigo-100 transition-all"
-                  value={filters.start_date}
-                  onChange={(e) =>
-                    setFilters({ ...filters, start_date: e.target.value })
-                  }
-                />
-              </div>
-
-              <div className="flex flex-col">
-                <label className="text-xl font-bold text-slate-500 uppercase mb-2 ml-1">
-                  End Date
-                </label>
-                <input
-                  type="date"
-                  className="w-full h-[55px] bg-slate-50 border border-slate-300 rounded-2xl px-4 text-2xl font-semibold text-slate-900 outline-none focus:ring-4 focus:ring-indigo-100 transition-all"
-                  value={filters.end_date}
-                  onChange={(e) =>
-                    setFilters({ ...filters, end_date: e.target.value })
-                  }
-                />
-              </div>
-
-              <div className="flex items-end">
-                <button
-                  onClick={handleFetch}
-                  title={loading ? "Loading..." : "Refresh"}
-                  className="flex items-center justify-center bg-green-600 text-white h-[45px] w-[45px] rounded-xl shadow-md hover:bg-green-700 transition-colors shrink-0 mb-[2px]"
-                >
-                  <RefreshCw className={loading ? "animate-spin" : ""} size={22} />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="relative">
-            {loading && (
-              <div className="absolute inset-0 z-10 bg-slate-50/50 backdrop-blur-[2px] flex flex-col items-center justify-center rounded-3xl min-h-[400px]">
-                <div className="w-16 h-16 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
-                <p className="mt-4 text-4xl font-black text-indigo-600 uppercase tracking-widest animate-pulse">
-                  Fetching Report...
-                </p>
-              </div>
-            )}
-
-            {summary ? (
-              <div
-                className={`grid grid-cols-1 lg:grid-cols-2 gap-8 transition-opacity duration-300 ${loading ? "opacity-20" : "opacity-100"}`}
-              >
-                <SummaryTable
-                  title="Outward Supplies (Sales)"
-                  data={summary.outward_supplies}
-                  colorClass="text-blue-600"
-                />
-                <SummaryTable
-                  title="Inward Supplies (ITC)"
-                  data={summary.inward_supplies}
-                  colorClass="text-orange-600"
-                />
-                <SummaryTable
-                  title="Net Tax Payable"
-                  data={summary.net_tax_payable}
-                  colorClass="text-red-600"
-                />
-                <SummaryTable
-                  title="ITC Status"
-                  data={summary.itc_summary}
-                  colorClass="text-yellow-600"
-                />
-              </div>
-            ) : (
-              !loading && (
-                <div className="text-center py-20 bg-white rounded-3xl border-2 border-dashed border-slate-200">
-                  <p className="text-3xl font-bold text-slate-400">
-                    No data found for the selected period
-                  </p>
-                </div>
-              )
-            )}
-          </div>
-        </div>
-      </div>
+        ) : (
+          <Empty card title="No data found for the selected period" />
+        )}
+      </ReportShell>
     </Layout>
   );
 }
