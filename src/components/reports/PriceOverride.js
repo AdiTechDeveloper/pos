@@ -1,13 +1,29 @@
 import React, { useEffect, useState, useCallback } from "react";
 import axios from "axios";
 import DataTable from "react-data-table-component";
-import { Link } from "react-router-dom";
 import Layout from "../layout";
 import { CSVLink } from "react-csv";
 import jsPDF from "jspdf";
-import "jspdf-autotable";
 import autoTable from "jspdf-autotable";
-import { Check, RotateCcw, FileSpreadsheet, FileDown } from "lucide-react";
+import { RefreshCw, RotateCcw, FileSpreadsheet, FileDown } from "lucide-react";
+import {
+  ReportShell,
+  ReportHeader,
+  FilterBar,
+  Field,
+  IconButton,
+  SearchInput,
+  Kpis,
+  Kpi,
+  Panel,
+  Pill,
+  Loading,
+  Empty,
+  inr,
+  num,
+  dateTimeText,
+  rptTableStyles,
+} from "./ReportUI";
 
 const BASE_URL = process.env.REACT_APP_API_BASE_URL;
 
@@ -174,128 +190,88 @@ const PriceOverride = () => {
     fetchStaff();
   }, []);
 
+  const totalUnits = filteredRecords.reduce((t, r) => t + (Number(r.qty) || 0), 0);
+  const staffCount = new Set(filteredRecords.map((r) => r.overridden_by?.id ?? r.overridden_by?.name).filter(Boolean)).size;
+
   const columns = [
     {
       name: "#",
-      cell: (row, index) => (currentPage - 1) * perPage + index + 1,
-      width: "55px",
+      cell: (row, index) => <span className="rp-muted">{(currentPage - 1) * perPage + index + 1}</span>,
+      width: "56px",
     },
     {
       name: "Date & Time",
       selector: (row) => row.created_at,
       sortable: true,
-      width: "160px",
-      cell: (row) => (
-        <span style={{ fontSize: "12px" }}>
-          {new Date(row.created_at).toLocaleString("en-IN", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
-        </span>
-      ),
+      width: "170px",
+      cell: (row) => <span>{dateTimeText(row.created_at)}</span>,
     },
     {
       name: "Bill No",
       selector: (row) => row.bill?.bill_no,
       sortable: true,
-      width: "140px",
-      cell: (row) => (
-        <span style={{ fontSize: "12px", fontWeight: 600 }}>
-          {row.bill?.bill_no || "—"}
-        </span>
-      ),
+      width: "170px",
+      cell: (row) => <span className="rp-strong" style={{ whiteSpace: "nowrap" }}>{row.bill?.bill_no || "—"}</span>,
     },
     {
       name: "Product",
       selector: (row) => row.product?.name,
       sortable: true,
-      width: "180px",
+      grow: 2,
+      minWidth: "200px",
       cell: (row) => (
-        <span style={{ fontWeight: 500 }}>{row.product?.name || "—"}</span>
+        <div style={{ padding: "4px 0" }}>
+          <span className="rp-strong">{row.product?.name || "—"}</span>
+          {row.branch?.name && <span className="rp-sub">{row.branch.name}</span>}
+        </div>
       ),
     },
     {
-      name: "Branch",
-      selector: (row) => row.branch?.name,
+      name: "Original",
+      selector: (row) => Number(row.original_price) || 0,
       sortable: true,
-      width: "130px",
+      right: true,
+      width: "120px",
+      cell: (row) => <span className="rp-num">{inr(row.original_price)}</span>,
     },
     {
-      name: "Original Price",
-      selector: (row) => row.original_price,
+      name: "Sold At",
+      selector: (row) => Number(row.override_price) || 0,
       sortable: true,
-      width: "130px",
-      cell: (row) => <span>₹{Number(row.original_price).toFixed(2)}</span>,
+      right: true,
+      width: "120px",
+      cell: (row) => <span className="rp-num rp-amber rp-strong">{inr(row.override_price)}</span>,
     },
     {
-      name: "Override Price",
-      selector: (row) => row.override_price,
+      name: "Less / Unit",
+      selector: (row) => Number(row.difference) || 0,
       sortable: true,
-      width: "130px",
-      cell: (row) => (
-        <span style={{ color: "#b45309", fontWeight: 600 }}>
-          ₹{Number(row.override_price).toFixed(2)}
-        </span>
-      ),
-    },
-    {
-      name: "Diff/Unit",
-      selector: (row) => row.difference,
-      sortable: true,
-      width: "100px",
-      cell: (row) => (
-        <span style={{ color: "#ef4444", fontWeight: 500 }}>
-          -₹{Number(row.difference).toFixed(2)}
-        </span>
-      ),
+      right: true,
+      width: "120px",
+      cell: (row) => <span className="rp-num rp-red">−{inr(row.difference)}</span>,
     },
     {
       name: "Qty",
-      selector: (row) => row.qty,
+      selector: (row) => Number(row.qty) || 0,
       sortable: true,
-      width: "70px",
+      right: true,
+      width: "80px",
+      cell: (row) => <span className="rp-num">{num(row.qty, 2).replace(/\.00$/, "")}</span>,
     },
     {
       name: "Total Loss",
-      selector: (row) => row.total_loss,
+      selector: (row) => Number(row.total_loss) || 0,
       sortable: true,
-      width: "120px",
-      cell: (row) => (
-        <span
-          style={{
-            color: "#fff",
-            background: "#ef4444",
-            borderRadius: "6px",
-            padding: "3px 10px",
-            fontWeight: 700,
-            fontSize: "13px",
-          }}
-        >
-          -₹{Number(row.total_loss).toFixed(2)}
-        </span>
-      ),
+      right: true,
+      width: "130px",
+      cell: (row) => <Pill tone="red">−{inr(row.total_loss)}</Pill>,
     },
     {
       name: "Done By",
       selector: (row) => row.overridden_by?.name,
       sortable: true,
-      width: "130px",
-      cell: (row) => (
-        <span
-          style={{
-            background: "#f3f4f6",
-            borderRadius: "6px",
-            padding: "2px 8px",
-            fontSize: "12px",
-            fontWeight: 500,
-          }}
-        >
-          {row.overridden_by?.name || "—"}
-        </span>
-      ),
+      width: "140px",
+      cell: (row) => <Pill tone="gray">{row.overridden_by?.name || "—"}</Pill>,
     },
   ];
 
@@ -315,237 +291,92 @@ const PriceOverride = () => {
 
   return (
     <Layout>
-      <div className="main-content-inner">
-        <div className="main-content-wrap">
+      <ReportShell>
+        <ReportHeader
+          title="Price Override Report"
+          subtitle="Every bill line sold below its set price, and who changed it"
+          crumb="Price Override"
+        />
 
-          {/* Title Area */}
-          <div className="flex items-center flex-wrap justify-between gap20 mb-27">
-            <div className="flex items-center flex-wrap justify-between gap20 mb-27">
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                <span
-                  style={{
-                    width: "5px",
-                    height: "34px",
-                    borderRadius: "999px",
-                    background: "linear-gradient(180deg, #2f63f6, #1f49dd)",
-                    display: "inline-block",
-                  }}
-                />
-                <div>
-                  <h3
-                    style={{
-                      fontSize: "24px",
-                      fontWeight: 800,
-                      color: "#111827",
-                      margin: 0,
-                      lineHeight: 1.2,
-                    }}
-                  >
-                    Price Override Report
-                  </h3>
+        <FilterBar
+          actions={
+            <>
+              <IconButton tone="blue" title="Refresh" onClick={fetchReport} disabled={loading}>
+                <RefreshCw size={17} className={loading ? "animate-spin" : ""} />
+              </IconButton>
+              <IconButton tone="gray" title="Clear filters" onClick={handleClearFilters}>
+                <RotateCcw size={17} />
+              </IconButton>
+              <CSVLink
+                data={exportData}
+                filename="price-override-report.csv"
+                title="Export as CSV"
+                className="rp-icon-btn is-green"
+              >
+                <FileSpreadsheet size={17} />
+              </CSVLink>
+              <IconButton tone="red" title="Export as PDF" onClick={exportToPDF}>
+                <FileDown size={17} />
+              </IconButton>
+            </>
+          }
+        >
+          <Field label="Start Date">
+            <input type="date" name="from_date" value={filters.from_date} onChange={handleFilterChange} />
+          </Field>
+          <Field label="End Date">
+            <input type="date" name="to_date" value={filters.to_date} onChange={handleFilterChange} />
+          </Field>
+          <Field label="Product">
+            <select name="product_id" value={filters.product_id} onChange={handleFilterChange}>
+              <option value="">All Products</option>
+              {products.map((product) => (
+                <option key={product.id} value={product.id}>{product.name}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Staff">
+            <select name="overridden_by" value={filters.overridden_by} onChange={handleFilterChange}>
+              <option value="">All Staff</option>
+              {staffList.map((staff) => (
+                <option key={staff.id} value={staff.id}>{staff.name}</option>
+              ))}
+            </select>
+          </Field>
+        </FilterBar>
 
-                </div>
-              </div>
+        <Kpis cols={4}>
+          <Kpi title="Total loss" value={`−${inr(totalLoss)}`} tone="red" />
+          <Kpi title="Overrides" value={num(filteredRecords.length)} tone="amber" />
+          <Kpi title="Units affected" value={num(totalUnits, 2).replace(/\.00$/, "")} tone="slate" />
+          <Kpi title="Staff involved" value={num(staffCount)} tone="purple" />
+        </Kpis>
 
-            </div>
-            <ul className="breadcrumbs flex items-center flex-wrap justify-start gap10">
-              <li>
-                <Link to="/">
-                  <div className="text-tiny">Dashboard</div>
-                </Link>
-              </li>
-              <li><i className="icon-chevron-right" /></li>
-              <li>
-                <div className="text-tiny">Price Override Report</div>
-              </li>
-            </ul>
-          </div>
-
-          <div style={{ maxWidth: "250px" }} className="mb-20">
-            <div
-              className="wg-box"
-              style={{
-                background: "#fef2f2",
-                border: "1px solid #fecaca",
-                borderRadius: "8px",
-                padding: "12px 16px",
-              }}
-            >
-              <p style={{ fontSize: "11px", color: "#ef4444", margin: "0 0 2px 0", fontWeight: "700", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                Total Loss
-              </p>
-              <h3 style={{ fontSize: "22px", fontWeight: "800", color: "#dc2626", margin: 0 }}>
-                -₹{Number(totalLoss).toFixed(2)}
-              </h3>
-            </div>
-          </div>
-
-          <div className="wg-box mb-20" style={{ padding: "16px 20px" }}>
-
-
-            <div style={{ display: "flex", flexDirection: "row", gap: "12px", alignItems: "flex-end", flexWrap: "nowrap" }}>
-
-              <div style={{ flex: 1, maxWidth: "150px" }}>
-                <label style={{ fontSize: "10px", fontWeight: "700", color: "#64748b", display: "block", marginBottom: "6px", textTransform: "uppercase" }}>
-                  START DATE
-                </label>
-                <input
-                  type="date"
-                  name="from_date"
-                  className="form-control"
-                  style={{ height: "48px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "13px", padding: "0 10px" }}
-                  value={filters.from_date}
-                  onChange={handleFilterChange}
-                />
-              </div>
-
-              <div style={{ flex: 1, maxWidth: "150px" }}>
-                <label style={{ fontSize: "10px", fontWeight: "700", color: "#64748b", display: "block", marginBottom: "6px", textTransform: "uppercase" }}>
-                  END DATE
-                </label>
-                <input
-                  type="date"
-                  name="to_date"
-                  className="form-control"
-                  style={{ height: "48px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "13px", padding: "0 10px" }}
-                  value={filters.to_date}
-                  onChange={handleFilterChange}
-                />
-              </div>
-
-              <div style={{ flex: 1, maxWidth: "150px" }}>
-                <label style={{ fontSize: "13px", fontWeight: "700", color: "#64748b", display: "block", marginBottom: "6px", textTransform: "uppercase" }}>
-                  PRODUCTS
-                </label>
-                <select
-                  name="product_id"
-                  className="form-control"
-                  value={filters.product_id}
-                  onChange={handleFilterChange}
-                  style={{ height: "48px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "13px", padding: "0 10px", width: "100%" }}
-                >
-                  <option value="">All Products</option>
-
-                  {products.map((product) => (
-                    <option key={product.id} value={product.id}>
-                      {product.name}
-                    </option>
-                  ))}
-
-                </select>
-              </div>
-
-              <div style={{ flex: 1, maxWidth: "150px" }}>
-                <label style={{ fontSize: "13px", fontWeight: "700", color: "#64748b", display: "block", marginBottom: "6px", textTransform: "uppercase" }}>
-                  STAFFS
-                </label>
-                <select
-                  name="overridden_by"
-                  className="form-control"
-                  value={filters.overridden_by}
-                  onChange={handleFilterChange}
-                  style={{ height: "48px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "13px", padding: "0 10px" }}
-                >
-                  <option value="">All Staff</option>
-
-                  {staffList.map((staff) => (
-                    <option key={staff.id} value={staff.id}>
-                      {staff.name}
-                    </option>
-                  ))}
-
-                </select>
-              </div>
-
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button
-                  type="button"
-                  onClick={fetchReport}
-                  title="Apply Filters"
-                  className="flex items-center justify-center bg-green-600 text-white w-[40px] h-[40px] rounded-xl shadow-md hover:bg-green-700 transition-all"
-                >
-                  <Check size={20} />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClearFilters}
-                  title="Clear Filters"
-                  className="flex items-center justify-center bg-slate-100 text-slate-600 border border-slate-300 w-[40px] h-[40px] rounded-xl hover:bg-slate-200 transition-all"
-                >
-                  <RotateCcw size={18} />
-                </button>
-              </div>
-
-              <div className="flex gap-2">
-                <button
-                  onClick={getExportData}
-                  title="Export as CSV"
-                  className="flex items-center justify-center bg-green-500 text-white w-[48px] h-[48px] rounded-xl hover:bg-green-700 shadow-md"
-                >
-                  <FileSpreadsheet size={20} />
-                </button>
-
-                <button
-                  onClick={exportToPDF}
-                  title="Export as PDF"
-                  className="flex items-center justify-center bg-red-500 text-white w-[48px] h-[48px] rounded-xl hover:bg-red-700 shadow-md"
-                >
-                  <FileDown size={20} />
-                </button>
-              </div>
-            </div>
-
-          </div>
-
-          <div className="wg-box">
-            <div className="flex items-center justify-between gap10 flex-wrap mb-3">
-              <div className="wg-filter flex-grow">
-                <form className="form-search" onSubmit={(e) => e.preventDefault()}>
-                  <fieldset className="name">
-                    <input
-                      type="text"
-                      placeholder="Search by product, bill no, staff..."
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                    />
-                  </fieldset>
-                </form>
-              </div>
-            </div>
-
-            <DataTable
-              columns={columns}
-              data={filteredRecords}
-              pagination
-              paginationPerPage={perPage}
-              onChangePage={(page) => setCurrentPage(page)}
-              highlightOnHover
-              pointerOnHover
-              responsive
-              progressPending={loading}
-              noDataComponent={
-                <div style={{ padding: "40px", textAlign: "center", color: "#9ca3af" }}>
-                  <p style={{ fontSize: "14px", fontWeight: 500 }}>No price overrides found</p>
-                </div>
-              }
-              customStyles={{
-                headCells: {
-                  style: {
-                    fontWeight: "bold",
-                    fontSize: "12px",
-                    background: "#f9fafb",
-                  },
-                },
-                rows: {
-                  style: {
-                    fontSize: "13px",
-                  },
-                },
-              }}
+        <Panel
+          title="Overrides"
+          meta={`${filteredRecords.length} records`}
+          right={
+            <SearchInput
+              placeholder="Search product, bill no, staff..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
             />
-          </div>
-        </div>
-      </div>
+          }
+        >
+          <DataTable
+            columns={columns}
+            data={filteredRecords}
+            pagination
+            paginationPerPage={perPage}
+            onChangePage={(page) => setCurrentPage(page)}
+            highlightOnHover
+            progressPending={loading}
+            progressComponent={<Loading text="Loading overrides..." />}
+            noDataComponent={<Empty title="No price overrides found" text="Nobody sold below the set price in this period." />}
+            customStyles={rptTableStyles}
+          />
+        </Panel>
+      </ReportShell>
     </Layout>
   );
 };

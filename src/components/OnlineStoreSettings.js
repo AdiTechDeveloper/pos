@@ -1152,7 +1152,7 @@ export default function OnlineStoreSettings() {
     if (
       !next &&
       !window.confirm(
-        `Close ${l.name}?\n\nCustomers will not see this branch and cannot place new orders for it. Orders already placed are not affected.`
+        `Close ${l.name}?\n\nCustomers will still see this branch, greyed out as Closed, but cannot place new orders for it. Orders already placed are not affected.`
       )
     ) {
       return;
@@ -1357,7 +1357,7 @@ export default function OnlineStoreSettings() {
                   {listings.length > 1 && (
                     <Card
                       title="Branch status"
-                      hint="Open or close each branch separately. A closed branch is hidden from customers and cannot take new orders. Orders already placed are not affected. Changes apply immediately."
+                      hint="Open or close each branch separately. A closed branch stays visible to customers, greyed out as Closed, and cannot take new orders. Orders already placed are not affected. Changes apply immediately."
                     >
                       {!form.is_online_enabled && (
                         <p className="ovx-note">
@@ -1365,7 +1365,7 @@ export default function OnlineStoreSettings() {
                         </p>
                       )}
                       {form.is_online_enabled && listings.every((l) => l.online_enabled === false) && (
-                        <p className="ovx-note">All branches are closed. Customers cannot see your store right now.</p>
+                        <p className="ovx-note">All branches are closed. Customers see your store as Closed and cannot order right now.</p>
                       )}
                       <ul className="ovx-bstat-list">
                         {listings.map((l) => {

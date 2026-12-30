@@ -3,16 +3,31 @@ import DataTable from "react-data-table-component";
 import axios from "axios";
 import * as XLSX from "xlsx";
 import Layout from "../layout";
-import { Link } from "react-router-dom";
 import {
   XCircle,
   AlertTriangle,
   Clock,
   CheckCircle,
-  FileSpreadsheet,
 } from "lucide-react";
 import { hasFeature } from "../../utils/hasFeature";
 import { useAppData } from "../../context/AppDataContext";
+import {
+  ReportShell,
+  ReportHeader,
+  FilterBar,
+  Field,
+  ReportActions,
+  SearchInput,
+  Kpis,
+  Kpi,
+  Panel,
+  Pill,
+  Loading,
+  Empty,
+  inr,
+  dateText,
+  rptTableStyles,
+} from "./ReportUI";
 
 const WINDOW_OPTIONS = [
   { value: "all", label: "All batches" },
@@ -40,27 +55,6 @@ const StockExpiryReport = () => {
   const [search, setSearch] = useState("");
   const [windowDays, setWindowDays] = useState(isPharmacy ? "90" : "all");
   const [branchId, setBranchId] = useState("");
-
-  const customStyles = {
-    headCells: {
-      style: {
-        fontWeight: "bold",
-        fontSize: "14px",
-        whiteSpace: "normal",
-      },
-    },
-    rows: {
-      style: {
-        fontSize: "15px",
-        minHeight: "56px",
-      },
-    },
-    cells: {
-      style: {
-        fontSize: "15px",
-      },
-    },
-  };
 
   useEffect(() => {
     appData?.loadBranches();
@@ -110,30 +104,11 @@ const StockExpiryReport = () => {
 
   // Status comes from the server's days_left (independent of the browser timezone)
   const getStatus = (daysLeft) => {
-    if (daysLeft < 0)
-      return {
-        label: "Expired",
-        class: "bg-danger",
-        icon: <XCircle size={16} />,
-      };
+    if (daysLeft < 0) return { label: "Expired", tone: "red", icon: <XCircle size={14} /> };
     if (daysLeft <= CRITICAL_DAYS)
-      return {
-        label: "Critical",
-        class: "bg-warning",
-        icon: <AlertTriangle size={16} />,
-      };
-    if (daysLeft <= NEAR_DAYS)
-      return {
-        label: "Near Expiry",
-        class: "bg-info",
-        icon: <Clock size={16} />,
-      };
-
-    return {
-      label: "Safe",
-      class: "bg-success",
-      icon: <CheckCircle size={16} />,
-    };
+      return { label: "Critical", tone: "amber", icon: <AlertTriangle size={14} /> };
+    if (daysLeft <= NEAR_DAYS) return { label: "Near Expiry", tone: "blue", icon: <Clock size={14} /> };
+    return { label: "Safe", tone: "green", icon: <CheckCircle size={14} /> };
   };
 
   const daysText = (d) => {
@@ -193,48 +168,48 @@ const StockExpiryReport = () => {
       name: "Product",
       selector: (row) => row.product_name,
       sortable: true,
+      grow: 2,
       minWidth: "220px",
-      wrap: true,
-    },
-    {
-      name: "Batch No",
-      sortable: true,
-      selector: (row) => row.batch_no,
-      minWidth: "150px",
-    },
-    {
-      name: "Branch",
-      sortable: true,
-      selector: (row) => row.branch_name,
-      minWidth: "140px",
-      omit: branches.length <= 1,
+      cell: (row) => (
+        <div style={{ padding: "4px 0" }}>
+          <span className="rp-strong">{row.product_name}</span>
+          <span className="rp-sub">
+            Batch {row.batch_no || "—"}
+            {branches.length > 1 && row.branch_name ? ` · ${row.branch_name}` : ""}
+          </span>
+        </div>
+      ),
     },
     {
       name: "Expiry Date",
       sortable: true,
       selector: (row) => row.expiry_date,
-      cell: (row) => formatDate(row.expiry_date),
+      cell: (row) => <span>{dateText(row.expiry_date)}</span>,
       width: "140px",
     },
     {
       name: "Days Left",
       sortable: true,
       selector: (row) => row.days_left,
-      cell: (row) => daysText(row.days_left),
-      width: "140px",
+      cell: (row) => (
+        <span className={row.days_left < 0 ? "rp-red rp-strong" : row.days_left <= CRITICAL_DAYS ? "rp-amber rp-strong" : ""}>
+          {daysText(row.days_left)}
+        </span>
+      ),
+      width: "130px",
     },
     {
       name: "Qty",
-      selector: (row) => row.remaining_qty,
-      cell: (row) => row.remaining_label ?? row.remaining_qty,
+      selector: (row) => Number(row.remaining_qty) || 0,
+      cell: (row) => <span className="rp-num">{row.remaining_label ?? row.remaining_qty}</span>,
       sortable: true,
-      width: "190px",
-      center: true,
+      right: true,
+      minWidth: "130px",
     },
     {
       name: "Stock Value",
       selector: (row) => Number(row.stock_value),
-      cell: (row) => `₹${Number(row.stock_value || 0).toFixed(2)}`,
+      cell: (row) => <span className="rp-num rp-strong">{inr(row.stock_value)}</span>,
       sortable: true,
       right: true,
       minWidth: "130px",
@@ -244,213 +219,103 @@ const StockExpiryReport = () => {
       sortable: true,
       selector: (row) => row.days_left,
       center: true,
-      minWidth: "150px",
+      width: "150px",
       cell: (row) => {
         const status = getStatus(row.days_left);
         return (
-          <span className={`status-badge ${status.class}`} title={status.label}>
-            {status.icon}
-            <span style={{ marginLeft: 6 }}>{status.label}</span>
-          </span>
+          <Pill tone={status.tone}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              {status.icon}
+              {status.label}
+            </span>
+          </Pill>
         );
       },
     },
   ];
 
-  const cards = [
-    ["Expired", summary.expired, "bg-danger"],
-    [`Critical (≤ ${CRITICAL_DAYS} days)`, summary.critical, "bg-warning"],
-    [`Near Expiry (≤ ${NEAR_DAYS} days)`, summary.near, "bg-info"],
-  ];
+  const batches = (n) => `${n} batch${n === 1 ? "" : "es"}`;
 
   return (
     <Layout>
-      <div className="main-content-inner">
-        <div className="main-content-wrap">
-          {/* Header */}
-          <div className="flex items-center justify-between mb-27">
-            <div className="flex items-center flex-wrap justify-between gap20 mb-27">
-              <div
-                style={{ display: "flex", alignItems: "center", gap: "12px" }}
-              >
-                <span
-                  style={{
-                    width: "5px",
-                    height: "34px",
-                    borderRadius: "999px",
-                    background: "linear-gradient(180deg, #2f63f6, #1f49dd)",
-                    display: "inline-block",
-                  }}
-                />
-                <div>
-                  <h3
-                    style={{
-                      fontSize: "24px",
-                      fontWeight: 800,
-                      color: "#111827",
-                      margin: 0,
-                      lineHeight: 1.2,
-                    }}
-                  >
-                    Stock Expiry Report
-                  </h3>
-                </div>
-              </div>
-            </div>
-            <ul className="breadcrumbs flex items-center gap10">
-              <li>
-                <Link to="/">Dashboard</Link>
-              </li>
-              <li>Reports</li>
-              <li>
-                <i className="icon-chevron-right"></i>
-              </li>
-              <li>Expiry</li>
-            </ul>
-          </div>
+      <ReportShell>
+        <ReportHeader
+          title="Stock Expiry Report"
+          subtitle="Batches that have expired or will expire soon, with the money stuck in them"
+          crumb="Stock Expiry"
+        />
 
-          {/* Summary */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-            {cards.map(([title, b, cls]) => (
-              <div
-                key={title}
-                className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
-              >
-                <span className={`status-badge ${cls}`}>{title}</span>
-                <div className="mt-3 text-2xl font-bold text-gray-900">
-                  {b.count} batch{b.count === 1 ? "" : "es"}
-                </div>
-                <div className="text-lg text-gray-600">
-                  Stock value: ₹{b.value.toFixed(2)}
-                </div>
-              </div>
-            ))}
-          </div>
+        <FilterBar
+          actions={<ReportActions onRefresh={fetchData} refreshing={loading} onExcel={exportToExcel} />}
+        >
+          <Field label="Show">
+            <select value={windowDays} onChange={(e) => setWindowDays(e.target.value)}>
+              {WINDOW_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+          </Field>
+          {branches.length > 1 && (
+            <Field label="Branch">
+              <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+                <option value="">All Branches</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+            </Field>
+          )}
+        </FilterBar>
 
-          {/* Main Box */}
-          <div className="wg-box">
-            <div className="flex items-end gap-4 flex-wrap mb-4">
-              <div>
-                <label className="text-xl font-semibold text-gray-900 block">
-                  Show
-                </label>
-                <select
-                  className="block mt-2 rounded-xl border border-gray-300 px-3 py-2.5 text-xl"
-                  value={windowDays}
-                  onChange={(e) => setWindowDays(e.target.value)}
-                >
-                  {WINDOW_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+        <Kpis cols={3}>
+          <Kpi
+            title="Expired"
+            value={inr(summary.expired.value)}
+            extra={batches(summary.expired.count)}
+            tone="red"
+            icon={<XCircle size={14} />}
+          />
+          <Kpi
+            title={`Critical (≤ ${CRITICAL_DAYS} days)`}
+            value={inr(summary.critical.value)}
+            extra={batches(summary.critical.count)}
+            tone="amber"
+            icon={<AlertTriangle size={14} />}
+          />
+          <Kpi
+            title={`Near expiry (≤ ${NEAR_DAYS} days)`}
+            value={inr(summary.near.value)}
+            extra={batches(summary.near.count)}
+            tone="blue"
+            icon={<Clock size={14} />}
+          />
+        </Kpis>
 
-              {branches.length > 1 && (
-                <div>
-                  <label className="text-xl font-semibold text-gray-900 block">
-                    Branch
-                  </label>
-                  <select
-                    className="block mt-2 rounded-xl border border-gray-300 px-3 py-2.5 text-xl"
-                    value={branchId}
-                    onChange={(e) => setBranchId(e.target.value)}
-                  >
-                    <option value="">All Branches</option>
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={exportToExcel}
-                title="Export as Excel"
-                className="flex items-center justify-center bg-green-500 text-white w-[44px] h-[44px] rounded-xl hover:bg-green-700 shadow-md"
-              >
-                <FileSpreadsheet size={22} />
-              </button>
-            </div>
-
-            {/* Search Bar */}
-            <div className="flex items-center justify-between gap10 flex-wrap">
-              <div className="wg-filter flex-grow">
-                <form
-                  className="form-search"
-                  onSubmit={(e) => e.preventDefault()}
-                >
-                  <fieldset className="name">
-                    <input
-                      type="text"
-                      placeholder="Search product, batch, branch..."
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                    />
-                  </fieldset>
-
-                  <div className="button-submit">
-                    <button type="submit">
-                      <i className="icon-search"></i>
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-
-            {/* Data Table */}
-            <DataTable
-              columns={columns}
-              data={filteredData}
-              progressPending={loading}
-              pagination
-              paginationPerPage={10}
-              paginationRowsPerPageOptions={[10, 25, 50, 100]}
-              highlightOnHover
-              pointerOnHover
-              responsive
-              customStyles={customStyles}
-              noDataComponent={
-                <p className="text-xl text-gray-500 font-semibold py-8">
-                  No batches found for this selection.
-                </p>
-              }
+        <Panel
+          title="Batches"
+          meta={batches(filteredData.length)}
+          right={
+            <SearchInput
+              placeholder="Search product, batch, branch..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
             />
-
-            <div className="divider"></div>
-          </div>
-        </div>
-
-        <style>{`
-        .status-badge {
-          padding: 4px 10px;
-          border-radius: 999px;
-          font-size: 13px;
-          font-weight: 600;
-          color: white;
-          display: inline-flex;
-          align-items: center;
-        }
-
-        .bg-danger { background: #ef4444; }
-        .bg-warning { background: #f59e0b; }
-        .bg-info { background: #3b82f6; }
-        .bg-success { background: #10b981; }
-
-        .rdt_TableCol_Sortable,
-        .rdt_TableCol_Sortable > div,
-        .rdt_TableCol > div {
-          white-space: normal !important;
-          overflow: visible !important;
-          text-overflow: clip !important;
-          line-height: 1.2;
-        }
-      `}</style>
-      </div>
+          }
+        >
+          <DataTable
+            columns={columns}
+            data={filteredData}
+            progressPending={loading}
+            progressComponent={<Loading text="Loading batches..." />}
+            pagination
+            paginationPerPage={10}
+            paginationRowsPerPageOptions={[10, 25, 50, 100]}
+            highlightOnHover
+            customStyles={rptTableStyles}
+            noDataComponent={<Empty title="No batches found for this selection" />}
+          />
+        </Panel>
+      </ReportShell>
     </Layout>
   );
 };

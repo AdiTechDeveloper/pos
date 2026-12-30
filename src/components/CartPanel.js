@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import ReceiptModal from "./ReceiptModal";
+import printReceiptElement from "./printReceiptElement";
 import EndShiftModal from "./EndShiftModal";
 import AddAdvanceModal from "./AddAdvanceModal";
 import {
@@ -466,33 +467,7 @@ export default function CartPanel({
     finishLogout();
   };
 
-  const printReceipt = () => {
-    const printContent = receiptRef.current;
-    const win = window.open("", "", "width=800,height=600");
-    win.document.write(`
-      <html>
-        <head>
-          <title>Receipt</title>
-          <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
-          <style>
-            @page { size: auto; margin: 15mm 10mm 10mm 10mm; }
-            body { margin: 0; padding: 0; font-family: "Poppins", sans-serif; }
-            .receipt-print { margin-top: 12mm; }
-            hr { border: none; border-top: 1px dashed #000; margin: 6px 0; }
-          </style>
-        </head>
-        <body>
-          <div class="receipt-print">${printContent.innerHTML}</div>
-        </body>
-      </html>
-    `);
-    win.document.close();
-    win.focus();
-    setTimeout(() => {
-      win.print();
-      win.close();
-    }, 500);
-  };
+  const printReceipt = () => printReceiptElement(receiptRef.current);
 
   const isProductOverrideAllowed = (item) => {
     return Number(item.is_price_override) === 1 && !item.allow_loose;

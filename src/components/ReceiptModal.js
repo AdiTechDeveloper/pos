@@ -98,28 +98,28 @@ const ReceiptModal = forwardRef(
             <div style={styles.dash} />
             {/* ================= ITEMS ================= */}
             <div style={styles.tableHeader}>
-              <span style={{ flex: 2 }}>Item</span>
-              <span style={{ flex: 1 }}>MRP</span>
-              <span style={{ flex: 1 }}>Gross</span>
-              <span style={{ flex: 1, textAlign: "center" }}>Qty</span>
-              <span style={{ flex: 1, textAlign: "right" }}>Amt</span>
+              <span style={{ whiteSpace: "nowrap" }}>Item</span>
+              <span style={styles.numCell}>MRP</span>
+              <span style={styles.numCell}>Gross</span>
+              <span style={styles.numCell}>Qty</span>
+              <span style={styles.numCell}>Amt</span>
             </div>
             <div style={styles.dash} />
             {items.map((item, i) => (
-              <div key={i} style={{ margin: "2px 0" }}>
-                <div style={{ display: "flex" }}>
-                  <span style={{ flex: 2 }}>{item.name ?? ""}</span>
-                  <span style={{ flex: 1 }}>{item.mrp ?? ""}</span>
-                  <span style={{ flex: 1 }}>{format(item.selling ?? "")}</span>
-                  <span style={{ flex: 1, textAlign: "center" }}>
+              <div key={i} className="receipt-item" style={styles.item}>
+                {/* Name gets the full width so long names stay readable */}
+                <div>{item.name ?? ""}</div>
+                <div style={styles.itemRow}>
+                  <span />
+                  <span style={styles.numCell}>{item.mrp ?? ""}</span>
+                  <span style={styles.numCell}>{format(item.selling)}</span>
+                  <span style={styles.numCell}>
                     {item.qty ?? ""}
                     {item.unit && (
                       <div style={{ fontSize: 10 }}>{item.unit}</div>
                     )}
                   </span>
-                  <span style={{ flex: 1, textAlign: "right" }}>
-                    {format(item.amount)}
-                  </span>
+                  <span style={styles.numCell}>{format(item.amount)}</span>
                 </div>
 
                 {item.batch_no && (
@@ -208,7 +208,7 @@ const ReceiptModal = forwardRef(
             {barcode && (
               <div>
                 <img
-                  style={{ ...styles.center, height: 70 }}
+                  style={styles.barcode}
                   src={barcode}
                   alt="barcode"
                 />
@@ -250,6 +250,10 @@ const ReceiptModal = forwardRef(
 
 export default ReceiptModal;
 
+// Item | MRP | Gross | Qty | Amt - shared by the header and every item row
+const itemColumns =
+  "minmax(0, 2fr) minmax(0, 8fr) minmax(0, 9fr) minmax(0, 8fr) minmax(0, 10fr)";
+
 const styles = {
   overlay: {
     position: "fixed",
@@ -271,6 +275,9 @@ const styles = {
   },
 
   receiptBox: {
+    position: "relative",
+    lineHeight: 1.2,
+    overflowWrap: "anywhere",
     width: 280,
     margin: "0 auto",
     fontFamily: "Courier New, monospace",
@@ -305,13 +312,30 @@ const styles = {
   },
 
   tableHeader: {
-    display: "flex",
+    display: "grid",
+    gridTemplateColumns: itemColumns,
     fontWeight: "bold",
   },
 
+  item: {
+    margin: "4px 0",
+  },
+
   itemRow: {
-    display: "flex",
-    margin: "2px 0",
+    display: "grid",
+    gridTemplateColumns: itemColumns,
+  },
+
+  numCell: {
+    textAlign: "right",
+    whiteSpace: "nowrap",
+  },
+
+  barcode: {
+    display: "block",
+    height: 70,
+    maxWidth: "100%",
+    margin: "0 auto",
   },
 
   overrideNote: {

@@ -4,9 +4,26 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import DataTable from "react-data-table-component";
-import { RefreshCw, FileSpreadsheet, FileDown } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import Layout from "../../layout";
 import { useAppData } from "../../../context/AppDataContext";
+import {
+  ReportShell,
+  ReportHeader,
+  FilterBar,
+  Field,
+  IconButton,
+  ReportActions,
+  SearchInput,
+  Kpis,
+  Kpi,
+  Panel,
+  Pill,
+  Loading,
+  Empty,
+  num,
+  rptTableStyles,
+} from "../ReportUI";
 
 const defaultFilters = {
   date_range: "this_month",
@@ -17,29 +34,9 @@ const defaultFilters = {
   search: "",
 };
 
-const headerWrapCss = `
-  .rdt_TableCol_Sortable,
-  .rdt_TableCol_Sortable > div,
-  .rdt_TableCol > div {
-    white-space: normal !important;
-    overflow: visible !important;
-    text-overflow: clip !important;
-    line-height: 1.2;
-  }
-`;
-
 const ScheduleBadge = ({ s }) => {
-  const strict = s === "H1" || s === "X";
-  const cls = strict
-    ? "bg-red-100 text-red-800 border-red-300"
-    : s === "H"
-      ? "bg-amber-100 text-amber-800 border-amber-300"
-      : "bg-gray-100 text-gray-700 border-gray-300";
-  return (
-    <span className={`px-3 py-1 rounded-full text-lg font-bold border ${cls}`}>
-      {s === "none" ? "Rx" : s}
-    </span>
-  );
+  const tone = s === "H1" || s === "X" ? "red" : s === "H" ? "amber" : "gray";
+  return <Pill tone={tone}>{s === "none" ? "Rx" : s}</Pill>;
 };
 
 export default function PrescriptionRegister() {
@@ -241,18 +238,16 @@ export default function PrescriptionRegister() {
 
   const columns = [
     {
-      name: "Date",
+      name: "Bill",
       selector: (r) => r.dispensed_at,
       sortable: true,
-      minWidth: "150px",
-      wrap: true,
-    },
-    {
-      name: "Bill No",
-      selector: (r) => r.bill_no,
-      sortable: true,
       minWidth: "170px",
-      wrap: true,
+      cell: (r) => (
+        <div style={{ padding: "4px 0" }}>
+          <span className="rp-strong" style={{ whiteSpace: "nowrap" }}>{r.bill_no}</span>
+          <span className="rp-sub">{r.dispensed_at}</span>
+        </div>
+      ),
     },
     {
       name: "Medicine",
@@ -260,13 +255,10 @@ export default function PrescriptionRegister() {
       sortable: true,
       grow: 2,
       minWidth: "200px",
-      wrap: true,
       cell: (r) => (
-        <div>
-          <div className="font-semibold text-gray-800">{r.product_name}</div>
-          {r.salt_composition && (
-            <div className="text-xl text-gray-500">{r.salt_composition}</div>
-          )}
+        <div style={{ padding: "4px 0" }}>
+          <span className="rp-strong">{r.product_name}</span>
+          {r.salt_composition && <span className="rp-sub">{r.salt_composition}</span>}
         </div>
       ),
     },
@@ -275,33 +267,30 @@ export default function PrescriptionRegister() {
       selector: (r) => r.drug_schedule,
       sortable: true,
       center: true,
+      width: "80px",
       cell: (r) => <ScheduleBadge s={r.drug_schedule} />,
     },
     {
       name: "Batch / Exp",
-      minWidth: "140px",
-      wrap: true,
+      minWidth: "130px",
       cell: (r) => (
-        <div>
-          <div className="font-semibold">{r.batch_no || "-"}</div>
-          <div className="text-xl text-gray-500">{r.expiry_date || ""}</div>
+        <div style={{ padding: "4px 0" }}>
+          <span>{r.batch_no || "-"}</span>
+          {r.expiry_date && <span className="rp-sub">Exp {r.expiry_date}</span>}
         </div>
       ),
     },
     {
       name: "Qty",
-      selector: (r) => r.qty,
+      selector: (r) => Number(r.qty) || 0,
       sortable: true,
       right: true,
-      minWidth: "180px",
-      wrap: true,
+      minWidth: "120px",
       cell: (r) => (
-        <div className="text-right">
-          <div className="font-semibold">{r.qty_label ?? r.qty}</div>
+        <div style={{ padding: "4px 0", textAlign: "right" }}>
+          <span className="rp-num rp-strong">{r.qty_label ?? r.qty}</span>
           {r.returned_qty > 0 && (
-            <div className="text-2xl text-red-600">
-              ↩ {r.returned_label ?? r.returned_qty} returned
-            </div>
+            <span className="rp-sub rp-red">↩ {r.returned_label ?? r.returned_qty} returned</span>
           )}
         </div>
       ),
@@ -311,17 +300,14 @@ export default function PrescriptionRegister() {
       selector: (r) => r.patient_name,
       sortable: true,
       grow: 2,
-      minWidth: "200px",
-      wrap: true,
+      minWidth: "190px",
       cell: (r) => (
-        <div>
-          <div className="font-semibold text-gray-800">
+        <div style={{ padding: "4px 0" }}>
+          <span className="rp-strong">
             {r.patient_name}
             {r.patient_age ? `, ${r.patient_age}y` : ""}
-          </div>
-          {r.patient_address && (
-            <div className="text-xl text-gray-500">{r.patient_address}</div>
-          )}
+          </span>
+          {r.patient_address && <span className="rp-sub">{r.patient_address}</span>}
         </div>
       ),
     },
@@ -329,248 +315,134 @@ export default function PrescriptionRegister() {
       name: "Doctor",
       selector: (r) => r.doctor_name,
       sortable: true,
-      minWidth: "170px",
-      wrap: true,
+      minWidth: "180px",
       cell: (r) => (
-        <div>
-          <div className="font-semibold text-gray-800">{r.doctor_name}</div>
-          {r.doctor_reg_no && (
-            <div className="text-xl text-gray-500">Reg: {r.doctor_reg_no}</div>
+        <div style={{ padding: "4px 0" }}>
+          <span className="rp-strong">{r.doctor_name}</span>
+          {(r.doctor_reg_no || r.prescription_no) && (
+            <span className="rp-sub">
+              {r.doctor_reg_no ? `Reg ${r.doctor_reg_no}` : ""}
+              {r.doctor_reg_no && r.prescription_no ? " · " : ""}
+              {r.prescription_no ? `Rx ${r.prescription_no}` : ""}
+            </span>
           )}
         </div>
       ),
     },
-    { name: "Rx No", selector: (r) => r.prescription_no || "-", wrap: true },
     {
       name: "Dispensed By",
       selector: (r) => r.dispensed_by_name || "-",
-      wrap: true,
+      minWidth: "130px",
+      cell: (r) => <span className="rp-muted">{r.dispensed_by_name || "-"}</span>,
     },
   ];
 
-  const inputCls =
-    "block w-full mt-3 rounded-2xl border border-gray-300 px-4 py-4 text-2xl";
-  const labelCls = "text-2xl font-semibold text-gray-900";
+  const storeLine = [
+    store.drug_licence_no ? `Drug licence ${store.drug_licence_no}` : null,
+    store.pharmacist_name
+      ? `Pharmacist ${store.pharmacist_name}${store.pharmacist_reg_no ? ` (Reg ${store.pharmacist_reg_no})` : ""}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <Layout>
-      <style>{headerWrapCss}</style>
-      <div className="p-8 bg-white min-h-screen text-gray-900">
-        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <span
-            style={{
-              width: "5px",
-              height: "34px",
-              borderRadius: "999px",
-              background: "linear-gradient(180deg, #2f63f6, #1f49dd)",
-              display: "inline-block",
-            }}
-          />
-          <div>
-            <h3
-              style={{
-                fontSize: "24px",
-                fontWeight: 800,
-                color: "#111827",
-                margin: 0,
-              }}
-            >
-              Prescription Register
-            </h3>
-            <p className="text-lg text-gray-500">
-              Schedule H / H1 / X sales with patient and prescriber details
-            </p>
-          </div>
-        </div>
+      <ReportShell>
+        <ReportHeader
+          title="Prescription Register"
+          subtitle="Schedule H / H1 / X sales with patient and prescriber details"
+          crumb="Prescription Register"
+        />
 
-        {/* FILTERS */}
-        <div className="bg-white rounded-3xl shadow-xl border border-gray-200 p-6 mt-5 mb-6">
-          <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-            <div>
-              <label className={labelCls}>Date Range</label>
-              <select
-                className={inputCls}
-                value={filters.date_range}
-                onChange={(e) =>
-                  setFilters({ ...filters, date_range: e.target.value })
-                }
-              >
-                <option value="today">Today</option>
-                <option value="yesterday">Yesterday</option>
-                <option value="last_7_days">Last 7 Days</option>
-                <option value="this_month">This Month</option>
-                <option value="custom">Custom</option>
-              </select>
-            </div>
+        <FilterBar
+          actions={
+            <>
+              <IconButton tone="gray" title="Reset filters" onClick={() => setFilters(defaultFilters)} disabled={loading}>
+                <RotateCcw size={17} className={loading ? "animate-spin" : ""} />
+              </IconButton>
+              <ReportActions onExcel={exportToExcel} onPdf={exportToPDF} />
+            </>
+          }
+        >
+          <Field label="Date Range">
+            <select value={filters.date_range} onChange={(e) => setFilters({ ...filters, date_range: e.target.value })}>
+              <option value="today">Today</option>
+              <option value="yesterday">Yesterday</option>
+              <option value="last_7_days">Last 7 Days</option>
+              <option value="this_month">This Month</option>
+              <option value="custom">Custom</option>
+            </select>
+          </Field>
+          {filters.date_range === "custom" && (
+            <>
+              <Field label="From">
+                <input
+                  type="date"
+                  value={filters.date_from}
+                  onChange={(e) => setFilters({ ...filters, date_from: e.target.value })}
+                />
+              </Field>
+              <Field label="To">
+                <input
+                  type="date"
+                  value={filters.date_to}
+                  onChange={(e) => setFilters({ ...filters, date_to: e.target.value })}
+                />
+              </Field>
+            </>
+          )}
+          <Field label="Schedule">
+            <select value={filters.schedule} onChange={(e) => setFilters({ ...filters, schedule: e.target.value })}>
+              <option value="all">All</option>
+              <option value="H">Schedule H</option>
+              <option value="H1">Schedule H1</option>
+              <option value="X">Schedule X</option>
+              <option value="none">Other Rx</option>
+            </select>
+          </Field>
+          <Field label="Branch">
+            <select value={filters.branch_id} onChange={(e) => setFilters({ ...filters, branch_id: e.target.value })}>
+              <option value="">All Branches</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+          </Field>
+        </FilterBar>
 
-            <div>
-              <label className={labelCls}>Schedule</label>
-              <select
-                className={inputCls}
-                value={filters.schedule}
-                onChange={(e) =>
-                  setFilters({ ...filters, schedule: e.target.value })
-                }
-              >
-                <option value="all">All</option>
-                <option value="H">Schedule H</option>
-                <option value="H1">Schedule H1</option>
-                <option value="X">Schedule X</option>
-                <option value="none">Other Rx</option>
-              </select>
-            </div>
+        <Kpis cols={4}>
+          <Kpi title="Entries" value={num(summary.total_entries ?? 0)} tone="blue" />
+          <Kpi title="Units dispensed" value={num(summary.total_qty ?? 0, 2).replace(/\.00$/, "")} tone="green" />
+          <Kpi title="Unique patients" value={num(summary.unique_patients ?? 0)} tone="purple" />
+          <Kpi title="H1 / X entries" value={num(summary.h1_entries ?? 0)} tone="red" />
+        </Kpis>
 
-            <div>
-              <label className={labelCls}>Branch</label>
-              <select
-                className={inputCls}
-                value={filters.branch_id}
-                onChange={(e) =>
-                  setFilters({ ...filters, branch_id: e.target.value })
-                }
-              >
-                <option value="">All Branches</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="lg:col-span-2">
-              <label className={labelCls}>Search</label>
-              <input
-                type="text"
-                className={inputCls}
-                placeholder="Patient, doctor, medicine, batch, bill no..."
-                value={filters.search}
-                onChange={(e) =>
-                  setFilters({ ...filters, search: e.target.value })
-                }
-              />
-            </div>
-
-            {filters.date_range === "custom" && (
-              <>
-                <div>
-                  <label className={labelCls}>From</label>
-                  <input
-                    type="date"
-                    className={inputCls}
-                    value={filters.date_from}
-                    onChange={(e) =>
-                      setFilters({ ...filters, date_from: e.target.value })
-                    }
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>To</label>
-                  <input
-                    type="date"
-                    className={inputCls}
-                    value={filters.date_to}
-                    onChange={(e) =>
-                      setFilters({ ...filters, date_to: e.target.value })
-                    }
-                  />
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="flex gap-4 mt-6">
-            <button
-              onClick={() => setFilters(defaultFilters)}
-              title="Reset"
-              className="flex items-center justify-center bg-green-600 text-white h-[40px] w-[40px] rounded-xl shadow-md hover:bg-green-700"
-            >
-              <RefreshCw className={loading ? "animate-spin" : ""} size={21} />
-            </button>
-            <button
-              onClick={exportToExcel}
-              title="Export as Excel"
-              className="flex items-center justify-center bg-green-500 text-white w-[40px] h-[40px] rounded-xl hover:bg-green-700 shadow-md"
-            >
-              <FileSpreadsheet size={21} />
-            </button>
-            <button
-              onClick={exportToPDF}
-              title="Export as PDF"
-              className="flex items-center justify-center bg-red-500 text-white w-[40px] h-[40px] rounded-xl hover:bg-red-700 shadow-md"
-            >
-              <FileDown size={21} />
-            </button>
-          </div>
-        </div>
-
-        {/* SUMMARY CARDS */}
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
-          {[
-            [
-              "Total Entries",
-              summary.total_entries ?? 0,
-              "bg-blue-50 text-blue-700 border-blue-200",
-            ],
-            [
-              "Total Units",
-              summary.total_qty ?? 0,
-              "bg-emerald-50 text-emerald-700 border-emerald-200",
-            ],
-            [
-              "Unique Patients",
-              summary.unique_patients ?? 0,
-              "bg-purple-50 text-purple-700 border-purple-200",
-            ],
-            [
-              "H1 / X Entries",
-              summary.h1_entries ?? 0,
-              "bg-rose-50 text-rose-700 border-rose-200",
-            ],
-          ].map(([title, value, cls]) => (
-            <div
-              key={title}
-              className={`${cls} p-4 rounded-3xl shadow-xl border text-center`}
-            >
-              <p className="text-xl font-semibold mb-2">{title}</p>
-              <h2 className="text-3xl font-bold">{value}</h2>
-            </div>
-          ))}
-        </div>
-
-        {/* TABLE */}
-        <div className="bg-white shadow-xl border border-gray-200 rounded-xl overflow-hidden">
+        <Panel
+          title="Register"
+          meta={storeLine || `${rows.length} entries`}
+          right={
+            <SearchInput
+              placeholder="Patient, doctor, medicine, batch, bill no..."
+              value={filters.search}
+              onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+            />
+          }
+        >
           <DataTable
             columns={columns}
             data={rows}
             progressPending={loading}
+            progressComponent={<Loading text="Loading register..." />}
             pagination
             paginationPerPage={25}
             paginationRowsPerPageOptions={[25, 50, 100]}
             highlightOnHover
-            responsive
-            noDataComponent={
-              <p className="text-xl text-gray-500 font-semibold py-8">
-                No prescription entries for this period.
-              </p>
-            }
-            customStyles={{
-              headCells: {
-                style: {
-                  fontWeight: 600,
-                  fontSize: "15px",
-                  color: "#374151",
-                  backgroundColor: "#e0f2fe",
-                  whiteSpace: "normal",
-                  paddingTop: "10px",
-                  paddingBottom: "10px",
-                },
-              },
-              cells: { style: { fontSize: "15px", padding: "12px 14px" } },
-            }}
+            noDataComponent={<Empty title="No prescription entries for this period" />}
+            customStyles={rptTableStyles}
           />
-        </div>
-      </div>
+        </Panel>
+      </ReportShell>
     </Layout>
   );
 }

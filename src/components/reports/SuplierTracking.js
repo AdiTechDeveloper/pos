@@ -11,10 +11,24 @@ import {
   ResponsiveContainer,
   Cell,
 } from "recharts";
-import { Link } from "react-router-dom";
-import { Building2, TrendingUp } from "lucide-react";
 import Layout from "../layout";
 import { useAppData } from "../../context/AppDataContext";
+import {
+  ReportShell,
+  ReportHeader,
+  FilterBar,
+  Field,
+  Kpis,
+  Kpi,
+  Panel,
+  Pill,
+  Loading,
+  Empty,
+  inr,
+  num,
+  dateText,
+  rptTableStyles,
+} from "./ReportUI";
 
 const BASE_URL = process.env.REACT_APP_API_BASE_URL;
 
@@ -23,8 +37,7 @@ const MONTH_LABELS = [
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-const rupee = (v) =>
-  `₹${Number(v || 0).toLocaleString("en-IN")}`;
+const rupee = (v) => inr(v, 0);
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (!active || !payload || !payload.length) return null;
@@ -229,6 +242,15 @@ export default function SupplierTracking() {
       )
   );
 
+  // Open the top supplier (highest due) once the list loads, so the
+  // detail side is not empty.
+  useEffect(() => {
+    if (selectedSupplier || rankingLoading || ranking.length === 0) return;
+    const top = sortedSuppliers[0];
+    setSelectedSupplier({ id: top.supplier_id, name: top.supplier_name });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ranking, rankingLoading]);
+
   const totalBillAmount = bills.reduce(
     (sum, bill) =>
       sum + Number(bill.total_amount || 0),
@@ -268,11 +290,6 @@ export default function SupplierTracking() {
     return "due";
   };
 
-  const SUPPLIER_STATUS_COLORS = {
-    paid: "#16a34a",
-    partial: "#eab308",
-    due: "#ef4444",
-  };
 
 
 
@@ -297,103 +314,75 @@ export default function SupplierTracking() {
   );
 
   const PAY_STATUS = {
-    paid: {
-      label: "Paid",
-      cls: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    },
-    partial: {
-      label: "Partial",
-      cls: "bg-amber-50 text-amber-700 border-amber-200",
-    },
-    due: {
-      label: "Pending",
-      cls: "bg-rose-50 text-rose-700 border-rose-200",
-    },
+    paid: { label: "Paid", tone: "green" },
+    partial: { label: "Partial", tone: "amber" },
+    due: { label: "Pending", tone: "red" },
   };
+
+  const SUPPLIER_STATUS_LABEL = {
+    paid: "Fully paid",
+    partial: "Part paid",
+    due: "Unpaid",
+  };
+
+  const listTotals = ranking.reduce(
+    (t, s) => ({
+      purchased: t.purchased + (Number(s.total_amount) || 0),
+      paid: t.paid + (Number(s.total_paid) || 0),
+      due: t.due + (Number(s.outstanding_due) || 0),
+    }),
+    { purchased: 0, paid: 0, due: 0 },
+  );
+
   const billColumns = [
     {
-      name: "Date",
+      name: "Bill",
       selector: (row) => row.bill_date,
       sortable: true,
+      minWidth: "170px",
       cell: (row) => (
-        <span className="text-xl text-gray-700">
-          {row.bill_date}
-        </span>
-      ),
-    },
-    {
-      name: "Bill No",
-      selector: (row) => row.bill_no,
-      sortable: true,
-      cell: (row) => (
-        <span className="text-xl font-semibold text-gray-800">
-          {row.bill_no}
-        </span>
+        <div style={{ padding: "4px 0" }}>
+          <span className="rp-strong" style={{ whiteSpace: "nowrap" }}>{row.bill_no}</span>
+          <span className="rp-sub">{dateText(row.bill_date)}</span>
+        </div>
       ),
     },
     {
       name: "Taxable",
-      selector: (row) => row.taxable_value,
+      selector: (row) => Number(row.taxable_value) || 0,
       sortable: true,
       right: true,
       cell: (row) => (
-        <span className="text-xl text-gray-700">
-          {rupee(row.taxable_value)}
-        </span>
-      ),
-    },
-    {
-      name: "Tax",
-      selector: (row) => row.total_tax,
-      sortable: true,
-      right: true,
-      cell: (row) => (
-        <span className="text-xl text-gray-700">
-          {rupee(row.total_tax)}
-        </span>
+        <div style={{ padding: "4px 0", textAlign: "right" }}>
+          <span className="rp-num">{inr(row.taxable_value)}</span>
+          <span className="rp-sub" style={{ whiteSpace: "nowrap" }}>+ {inr(row.total_tax)} tax</span>
+        </div>
       ),
     },
     {
       name: "Total",
-      selector: (row) => row.total_amount,
+      selector: (row) => Number(row.total_amount) || 0,
       sortable: true,
       right: true,
-      cell: (row) => (
-        <span className="text-xl font-semibold text-gray-900">
-          {rupee(row.total_amount)}
-        </span>
-      ),
+      cell: (row) => <span className="rp-num rp-strong">{inr(row.total_amount)}</span>,
     },
     {
       name: "Paid",
       selector: (row) => getBillPaid(row),
       sortable: true,
       right: true,
+      minWidth: "140px",
       cell: (row) => {
         const total = Number(row.total_amount || 0);
         const paid = getBillPaid(row);
-
-        const percentage =
-          total > 0
-            ? Math.min(100, (paid / total) * 100)
-            : 0;
-
+        const percentage = total > 0 ? Math.min(100, (paid / total) * 100) : 0;
         return (
-          <div className="py-2 min-w-[110px]">
-            <div className="text-xl font-semibold text-emerald-700">
-              {rupee(paid)}
+          <div style={{ width: "100%", padding: "6px 0", textAlign: "right" }}>
+            <span className="rp-num rp-green">{inr(paid)}</span>
+            <div className="rp-bar" style={{ marginTop: 4, "--kc": "#16a34a" }}>
+              <i style={{ width: `${percentage}%` }} />
             </div>
-
-            <div className="w-full bg-gray-100 rounded-full h-1.5 mt-1">
-              <div
-                className="bg-emerald-500 h-1.5 rounded-full"
-                style={{ width: `${percentage}%` }}
-              />
-            </div>
-
-            <div className="text-xs text-gray-400 mt-1">
-              {percentage.toFixed(0)}% paid
-            </div>
+            <span className="rp-sub">{percentage.toFixed(0)}% paid</span>
           </div>
         );
       },
@@ -403,402 +392,167 @@ export default function SupplierTracking() {
       selector: (row) => getBillDue(row),
       sortable: true,
       right: true,
-      cell: (row) => (
-        <span className="text-xl text-gray-700">
-          {rupee(getBillDue(row))}
-        </span>
-      ),
+      cell: (row) => {
+        const due = getBillDue(row);
+        return <span className={`rp-num ${due > 0 ? "rp-red" : "rp-muted"}`}>{inr(due)}</span>;
+      },
     },
     {
       name: "Status",
       center: true,
+      width: "120px",
       cell: (row) => {
         const due = getBillDue(row);
         const paid = getBillPaid(row);
-
-        const status =
-          due <= 0
-            ? PAY_STATUS.paid
-            : paid > 0
-              ? PAY_STATUS.partial
-              : PAY_STATUS.due;
-
-        return (
-          <span
-            className={`px-3 py-1 rounded-full text-xl font-medium border ${status.cls}`}
-          >
-            {status.label}
-          </span>
-        );
+        const status = due <= 0 ? PAY_STATUS.paid : paid > 0 ? PAY_STATUS.partial : PAY_STATUS.due;
+        return <Pill tone={status.tone}>{status.label}</Pill>;
       },
     },
   ];
 
   return (
     <Layout>
-      <div className="main-content-inner mb-8">
-        <div className="main-content-wrap">
+      <ReportShell>
+        <ReportHeader
+          title="Supplier Tracking"
+          subtitle="How much you buy from each supplier and what is still unpaid"
+          crumb="Supplier Tracking"
+        />
 
-          {/* PAGE HEADER */}
-          <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "12px",
-              }}
-            >
-              <span
-                style={{
-                  width: "5px",
-                  height: "34px",
-                  borderRadius: "999px",
-                  background:
-                    "linear-gradient(180deg, #2f63f6, #1f49dd)",
-                }}
-              />
-
-              <h3
-                style={{
-                  fontSize: "24px",
-                  fontWeight: 800,
-                  color: "#111827",
-                  margin: 0,
-                }}
-              >
-                Supplier Tracking
-              </h3>
-            </div>
-
-            {role === "admin" && (
-              <select
-                value={selectedBranch}
-                onChange={(e) =>
-                  setSelectedBranch(e.target.value)
-                }
-                className="border border-black-800 rounded-lg px-3 py-2 text-xl"
-                style={{ width: 200 }}
-              >
+        {role === "admin" && (
+          <FilterBar>
+            <Field label="Branch">
+              <select value={selectedBranch} onChange={(e) => setSelectedBranch(e.target.value)}>
                 <option value="">All Branches</option>
-
                 {branches.map((branch) => (
-                  <option
-                    key={branch.id}
-                    value={branch.id}
-                  >
-                    {branch.name}
-                  </option>
+                  <option key={branch.id} value={branch.id}>{branch.name}</option>
                 ))}
               </select>
+            </Field>
+          </FilterBar>
+        )}
+
+        <Kpis cols={4}>
+          <Kpi title="Suppliers" value={num(ranking.length)} tone="slate" />
+          <Kpi title="Total purchased" value={inr(listTotals.purchased)} tone="blue" />
+          <Kpi title="Paid" value={inr(listTotals.paid)} tone="green" />
+          <Kpi title="Outstanding" value={inr(listTotals.due)} tone="red" />
+        </Kpis>
+
+        <div className="rp-split">
+          <Panel title="Suppliers" meta="Highest due first">
+            {rankingLoading ? (
+              <Loading text="Loading suppliers..." />
+            ) : ranking.length === 0 ? (
+              <Empty title="No purchase data yet" />
+            ) : (
+              <div className="rp-list">
+                {sortedSuppliers.map((supplier) => {
+                  const supplierId = supplier.supplier_id;
+                  const supplierName = supplier.supplier_name;
+                  const paymentStatus = getSupplierPaymentStatus(supplier);
+                  const isSelected = selectedSupplier?.id === supplierId;
+                  const due = Number(supplier.outstanding_due || 0);
+                  return (
+                    <button
+                      type="button"
+                      key={supplierId}
+                      onClick={() => setSelectedSupplier({ id: supplierId, name: supplierName })}
+                      className={`rp-list-item ${isSelected ? "is-active" : ""}`}
+                    >
+                      <div className="rp-list-top">
+                        <span className="rp-list-name">{supplierName}</span>
+                        <span className="rp-list-amt">{inr(supplier.total_amount, 0)}</span>
+                      </div>
+                      <div className="rp-list-meta">
+                        <span>
+                          {supplier.bill_count || 0} {Number(supplier.bill_count) === 1 ? "bill" : "bills"}
+                          {due > 0 && <> · <span className="rp-red">Due {inr(due, 0)}</span></>}
+                        </span>
+                        <Pill tone={PAY_STATUS[paymentStatus].tone}>{SUPPLIER_STATUS_LABEL[paymentStatus]}</Pill>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </Panel>
+
+          <div>
+            {!selectedSupplier ? (
+              <Empty
+                card
+                title="Pick a supplier"
+                text="Select a supplier on the left to see their monthly purchases and bills."
+              />
+            ) : (
+              <>
+                <Panel
+                  title={selectedSupplier.name}
+                  meta={`${year} total ${inr(yearlyTotal)}`}
+                  right={
+                    <select
+                      className="rp-input is-compact"
+                      value={year}
+                      onChange={(e) => setYear(Number(e.target.value))}
+                    >
+                      {Array.from({ length: 5 }).map((_, i) => {
+                        const y = new Date().getFullYear() - i;
+                        return (
+                          <option key={y} value={y}>{y}</option>
+                        );
+                      })}
+                    </select>
+                  }
+                  bodyPadding
+                >
+                  {detailLoading ? (
+                    <Loading text="Loading purchases..." />
+                  ) : (
+                    <ResponsiveContainer width="100%" height={240}>
+                      <BarChart data={monthlyData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef2f6" />
+                        <XAxis dataKey="month" tick={{ fontSize: 12, fill: "#64748b" }} axisLine={false} tickLine={false} />
+                        <YAxis
+                          tick={{ fontSize: 12, fill: "#64748b" }}
+                          axisLine={false}
+                          tickLine={false}
+                          tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v)}
+                        />
+                        <Tooltip content={<CustomTooltip />} cursor={{ fill: "rgba(15,23,42,0.04)" }} />
+                        <Bar dataKey="total" radius={[6, 6, 0, 0]}>
+                          {monthlyData.map((entry, i) => (
+                            <Cell key={i} fill={entry.total === maxMonth && maxMonth > 0 ? "#2563eb" : "#bfdbfe"} />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </Panel>
+
+                <Kpis cols={3}>
+                  <Kpi title={`Billed in ${year}`} value={inr(totalBillAmount)} tone="blue" />
+                  <Kpi title="Paid" value={inr(totalPaidAmount)} tone="green" />
+                  <Kpi title="Still due" value={inr(totalDueAmount)} tone="red" />
+                </Kpis>
+
+                <Panel title={`Bills in ${year}`} meta={`${bills.length} bills`}>
+                  <DataTable
+                    columns={billColumns}
+                    data={bills}
+                    pagination
+                    highlightOnHover
+                    progressPending={detailLoading}
+                    progressComponent={<Loading text="Loading bills..." />}
+                    noDataComponent={<Empty title={`No bills from this supplier in ${year}`} />}
+                    customStyles={rptTableStyles}
+                  />
+                </Panel>
+              </>
             )}
           </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-6">
-
-            {/* LEFT: SUPPLIER LIST */}
-            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-
-              <h3 className="text-2xl font-bold text-gray-800 flex items-center gap-2 mb-1">
-                <Building2
-                  size={20}
-                  className="text-blue-600"
-                />
-                All Suppliers
-              </h3>
-
-              <p className="text-2xl text-gray-400 mb-3">
-                Supplier payment status
-              </p>
-
-              {/* PAYMENT STATUS LEGEND */}
-              <div className="flex flex-wrap gap-3 text-xl text-gray-500 mb-3">
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-green-600" />
-                  Paid
-                </span>
-
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-yellow-500" />
-                  Partial
-                </span>
-
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
-                  Unpaid
-                </span>
-
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-gray-300" />
-                  Payment data unavailable
-                </span>
-              </div>
-
-              {rankingLoading ? (
-                <div className="space-y-3">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className="h-10 bg-gray-50 rounded animate-pulse"
-                    />
-                  ))}
-                </div>
-              ) : ranking.length === 0 ? (
-                <p className="text-xl text-gray-400 py-6 text-center">
-                  No purchase data yet.
-                </p>
-              ) : (
-                <div className="divide-y divide-gray-50">
-                  {sortedSuppliers.map((supplier) => {
-                    const supplierId = supplier.supplier_id;
-                    const supplierName = supplier.supplier_name;
-
-                    const paymentStatus = getSupplierPaymentStatus(supplier);
-
-                    const paymentColor = SUPPLIER_STATUS_COLORS[paymentStatus];
-
-                    const isSelected = selectedSupplier?.id === supplierId;
-
-                    return (
-                      <button
-                        key={supplierId}
-                        onClick={() =>
-                          setSelectedSupplier({
-                            id: supplierId,
-                            name: supplierName,
-                          })
-                        }
-                        className={`w-full text-left py-3 px-2 rounded-lg transition-colors ${isSelected ? "bg-blue-50" : "hover:bg-gray-50"
-                          }`}
-                      >
-                        <div className="flex items-center justify-between mb-1 gap-2">
-                          <span className="text-2xl font-medium text-gray-800 truncate">
-                            {supplierName}
-                          </span>
-
-                          <span className="text-xl font-bold text-gray-800">
-                            {rupee(supplier.total_amount)}
-                          </span>
-                        </div>
-
-                        {/* Always visible - NOT dependent on isSelected */}
-                        <div className="w-full bg-gray-100 rounded-full h-1.5 mt-2">
-                          <div
-                            className="h-1.5 rounded-full"
-                            style={{
-                              width: "100%",
-                              backgroundColor: paymentColor,
-                            }}
-                          />
-                        </div>
-
-                        <div className="text-xl text-gray-400 mt-1">
-                          {supplier.bill_count || 0} bills · {
-                            paymentStatus === "paid"
-                              ? "Fully Paid"
-                              : paymentStatus === "partial"
-                                ? "Partial Payment"
-                                : "Outstanding Due"
-                          }
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* RIGHT: SELECTED SUPPLIER DETAIL */}
-            <div className="flex flex-col gap-6">
-
-              {!selectedSupplier ? (
-                <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-10 text-xl text-center text-gray-400">
-                  Select a supplier on the left to see their monthly totals and bills.
-                </div>
-              ) : (
-                <>
-                  {/* MONTHLY PURCHASE CHART */}
-                  <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-
-                    <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
-                      <div>
-                        <h3 className="text-xl font-bold text-gray-800">
-                          {selectedSupplier.name}
-                        </h3>
-
-                        <p className="text-xl text-gray-400">
-                          Monthly purchase total
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <select
-                          value={year}
-                          onChange={(e) =>
-                            setYear(Number(e.target.value))
-                          }
-                          className="border border-gray-300 rounded-lg px-3 py-1.5 text-xl"
-                        >
-                          {Array.from({ length: 5 }).map((_, i) => {
-                            const y =
-                              new Date().getFullYear() - i;
-
-                            return (
-                              <option key={y} value={y}>
-                                {y}
-                              </option>
-                            );
-                          })}
-                        </select>
-
-                        <span className="flex items-center gap-1.5 text-xl font-semibold px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <TrendingUp size={14} />
-                          {year} Total: {rupee(yearlyTotal)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {detailLoading ? (
-                      <div className="h-64 bg-gray-50 rounded-xl animate-pulse" />
-                    ) : (
-                      <ResponsiveContainer
-                        width="100%"
-                        height={260}
-                      >
-                        <BarChart
-                          data={monthlyData}
-                          margin={{
-                            top: 4,
-                            right: 8,
-                            left: 0,
-                            bottom: 0,
-                          }}
-                        >
-                          <CartesianGrid
-                            strokeDasharray="3 3"
-                            vertical={false}
-                            stroke="#F1F3F6"
-                          />
-
-                          <XAxis
-                            dataKey="month"
-                            tick={{
-                              fontSize: 12,
-                              fill: "#6B7280",
-                            }}
-                            axisLine={false}
-                            tickLine={false}
-                          />
-
-                          <YAxis
-                            tick={{
-                              fontSize: 12,
-                              fill: "#6B7280",
-                            }}
-                            axisLine={false}
-                            tickLine={false}
-                          />
-
-                          <Tooltip
-                            content={<CustomTooltip />}
-                            cursor={{
-                              fill: "rgba(0,0,0,0.03)",
-                            }}
-                          />
-
-                          <Bar
-                            dataKey="total"
-                            radius={[6, 6, 0, 0]}
-                          >
-                            {monthlyData.map((entry, i) => (
-                              <Cell
-                                key={i}
-                                fill={
-                                  entry.total === maxMonth &&
-                                    maxMonth > 0
-                                    ? "#2377FC"
-                                    : "#BFDBFE"
-                                }
-                              />
-                            ))}
-                          </Bar>
-                        </BarChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-
-                  {/* PURCHASE BILL TABLE */}
-                  <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-10">
-
-                    <h3 className="text-xl font-bold text-gray-800 mb-4">
-                      All Bills — {year}
-                    </h3>
-
-                    <DataTable
-                      columns={billColumns}
-                      data={bills}
-                      pagination
-                      highlightOnHover
-                      responsive
-                      progressPending={detailLoading}
-                      noDataComponent={
-                        <p className="text-xl text-gray-400 py-8">
-                          No bills from this supplier in {year}.
-                        </p>
-                      }
-                      customStyles={{
-                        headCells: {
-                          style: {
-                            fontWeight: 600,
-                            fontSize: "12px",
-                            textTransform: "uppercase",
-                            color: "#6B7280",
-                            backgroundColor: "#F9FAFB",
-                          },
-                        },
-                      }}
-                    />
-
-                    {/* PAYMENT SUMMARY */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4  border-t border-gray-100">
-
-                      <div className="bg-blue-50 rounded-xl p-4">
-                        <p className="text-2xl text-gray-500">
-                          Total Bill Amount
-                        </p>
-
-                        <h3 className="text-2xl font-bold text-blue-700 mt-1">
-                          {rupee(totalBillAmount)}
-                        </h3>
-                      </div>
-
-                      <div className="bg-emerald-50 rounded-xl p-4">
-                        <p className="text-2xl text-gray-500">
-                          Total Paid
-                        </p>
-
-                        <h3 className="text-2xl font-bold text-emerald-700 mt-1">
-                          {rupee(totalPaidAmount)}
-                        </h3>
-                      </div>
-
-                      <div className="bg-rose-50 rounded-xl p-4">
-                        <p className="text-2xl text-gray-500">
-                          Total Outstanding Due
-                        </p>
-
-                        <h3 className="text-2xl font-bold text-rose-700 mt-1">
-                          {rupee(totalDueAmount)}
-                        </h3>
-                      </div>
-
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
         </div>
-      </div>
+      </ReportShell>
     </Layout>
   );
 }

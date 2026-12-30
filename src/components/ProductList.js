@@ -5,6 +5,8 @@ import SubstituteModal from "../components/SubstituteModal";
 import { hasFeature } from "../utils/hasFeature";
 import { formatStock, getPackInfo } from "../utils/looseStock";
 
+const PAGE_SIZE = 40;
+
 export default function ProductList({
   selectedCategory,
   selectedBrand,
@@ -34,18 +36,38 @@ export default function ProductList({
   const [substituteFor, setSubstituteFor] = useState(null);
   const [outOfStockMatches, setOutOfStockMatches] = useState([]);
 
+  // Products come in pages; the next page loads when the cashier scrolls near the end
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(false);
+  const reqIdRef = useRef(0); // bumps on every filter change, so late answers are dropped
+  const loadingMoreRef = useRef(false);
+  const sentinelRef = useRef(null);
+
+  const filterParams = () => ({
+    category_id: selectedCategory,
+    brand_id: selectedBrand,
+    search,
+    ...(branchId ? { branch_id: branchId } : {}),
+  });
+
   const fetchProducts = async () => {
+    const reqId = ++reqIdRef.current;
     try {
       setLoading(true);
       const res = await getProducts({
-        category_id: selectedCategory,
-        brand_id: selectedBrand,
-        search,
-        ...(branchId ? { branch_id: branchId } : {}),
+        ...filterParams(),
+        page: 1,
+        per_page: PAGE_SIZE,
       });
+      if (reqId !== reqIdRef.current) return;
 
       const list = res.data.products || [];
       setProducts(list);
+      setPage(1);
+      setHasMore(!!res.data.meta?.has_more);
+      setLoadMoreError(false);
 
       // When the search returns nothing (no stock), look for out-of-stock matches
       // so the cashier can still open their substitutes
@@ -53,8 +75,11 @@ export default function ProductList({
         const r2 = await getProducts({
           search,
           show_out_of_stock: true,
+          page: 1,
+          per_page: PAGE_SIZE,
           ...(branchId ? { branch_id: branchId } : {}),
         });
+        if (reqId !== reqIdRef.current) return;
         setOutOfStockMatches(r2.data.products || []);
       } else {
         setOutOfStockMatches([]);
@@ -62,9 +87,62 @@ export default function ProductList({
     } catch (e) {
       console.error("Failed to load products");
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) setLoading(false);
     }
   };
+
+  const loadMore = async () => {
+    if (loadingMoreRef.current || loading || !hasMore) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    setLoadMoreError(false);
+
+    const reqId = reqIdRef.current;
+    const next = page + 1;
+    try {
+      const res = await getProducts({
+        ...filterParams(),
+        page: next,
+        per_page: PAGE_SIZE,
+      });
+      if (reqId !== reqIdRef.current) return; // filters changed meanwhile
+
+      const list = res.data.products || [];
+      setProducts((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...list.filter((p) => !seen.has(p.id))];
+      });
+      setPage(next);
+      setHasMore(!!res.data.meta?.has_more);
+    } catch (e) {
+      console.error("Failed to load more products");
+      // Stop the auto-load so a dead connection is not hit again and again; the cashier retries by button
+      if (reqId === reqIdRef.current) setLoadMoreError(true);
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  };
+
+  const loadMoreRef = useRef(loadMore);
+  loadMoreRef.current = loadMore;
+
+  // Watch an empty div under the grid; when it comes near the visible area, load the next page.
+  // Re-created after each load, so a tall screen keeps filling until it can scroll.
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasMore || loading || loadingMore || loadMoreError) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) loadMoreRef.current();
+      },
+      { root: el.closest(".pos-products"), rootMargin: "0px 0px 600px 0px" },
+    );
+    observer.observe(el);
+
+    return () => observer.disconnect();
+  }, [hasMore, loading, loadingMore, loadMoreError, page]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -516,6 +594,26 @@ export default function ProductList({
             );
           })}
       </div>
+
+      {!loading && hasMore && (
+        <div ref={sentinelRef} style={{ height: 1 }} aria-hidden="true" />
+      )}
+      {loadingMore && (
+        <div className="text-center text-xl text-gray-500 py-6">
+          Loading more products...
+        </div>
+      )}
+      {loadMoreError && !loadingMore && (
+        <div className="text-center py-6">
+          <button
+            type="button"
+            onClick={() => loadMoreRef.current()}
+            className="px-6 py-3 text-xl rounded-xl bg-blue-600 text-white shadow hover:bg-blue-700 transition"
+          >
+            Could not load more products. Retry
+          </button>
+        </div>
+      )}
 
       {substituteFor && (
         <SubstituteModal

@@ -24,8 +24,12 @@ import {
   ArrowLeftRight,
   TrendingUp,
   Scale,
+  Banknote,
+  Smartphone,
+  Landmark,
 } from "lucide-react";
 import Layout from "./layout";
+import SupplierPayModal from "./SupplierPayModal";
 import { useAppData } from "../context/AppDataContext";
 
 const BASE_URL = process.env.REACT_APP_API_BASE_URL;
@@ -184,6 +188,12 @@ const AGING_BUCKETS = [
   { key: "no_terms", label: "No payment terms set", color: "#9CA3AF" },
 ];
 
+const MODE_META = {
+  cash: { label: "Cash", tone: "good", Icon: Banknote, color: "#059669", bg: "#ECFDF5" },
+  online: { label: "Online", tone: "info", Icon: Smartphone, color: "#2563EB", bg: "#EFF6FF" },
+  bank: { label: "Bank", tone: "warn", Icon: Landmark, color: "#D97706", bg: "#FFFBEB" },
+};
+
 /* ───────────────────────── page ───────────────────────── */
 
 export default function SupplierProfile() {
@@ -200,6 +210,9 @@ export default function SupplierProfile() {
   const [tab, setTab] = useState("products");
   const [productSearch, setProductSearch] = useState("");
   const [billFilter, setBillFilter] = useState("all");
+  const [payOpen, setPayOpen] = useState(false);
+  const [payBillIds, setPayBillIds] = useState([]);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (role === "admin") appData?.loadBranches?.();
@@ -226,7 +239,7 @@ export default function SupplierProfile() {
     };
     load();
     // eslint-disable-next-line
-  }, [id, branchId]);
+  }, [id, branchId, reloadKey]);
 
   const supplier = data?.supplier;
   const s = data?.summary;
@@ -269,6 +282,15 @@ export default function SupplierProfile() {
     localStorage.setItem("supplier_detail", JSON.stringify(supplier));
     navigate(`/suppliers/edit/${supplier.id}`);
   };
+
+  const openPay = (ids = []) => {
+    setPayBillIds(ids);
+    setPayOpen(true);
+  };
+
+  const netPayable = s ? s.total_purchase - s.total_returned : 0;
+  const paidPct =
+    netPayable > 0 ? Math.min(100, Math.round((s.total_paid / netPayable) * 100)) : 0;
 
   /* ───── Products table ───── */
   const productColumns = [
@@ -455,6 +477,106 @@ export default function SupplierProfile() {
         return <Pill tone={st.tone}>{st.label}</Pill>;
       },
     },
+    {
+      name: "Action",
+      center: true,
+      width: "100px",
+      cell: (r) =>
+        r.due_amount > 0 ? (
+          <button
+            type="button"
+            onClick={() => openPay([r.id])}
+            className="px-4 py-1.5 rounded-lg text-xl font-semibold text-white"
+            style={{ background: "#2f63f6", border: "none", cursor: "pointer" }}
+          >
+            Pay
+          </button>
+        ) : (
+          <Txt muted>-</Txt>
+        ),
+    },
+  ];
+
+  /* ───── Payments table ───── */
+  const paymentColumns = [
+    {
+      name: "Date",
+      selector: (r) => r.payment_date || "",
+      sortable: true,
+      width: "130px",
+      cell: (r) => <Txt>{fmtDate(r.payment_date)}</Txt>,
+    },
+    {
+      name: "Amount Paid",
+      selector: (r) => r.total,
+      sortable: true,
+      right: true,
+      cell: (r) => <Txt strong>{rupee(r.total)}</Txt>,
+    },
+    {
+      name: "Mode",
+      grow: 2,
+      wrap: true,
+      cell: (r) => {
+        const entries = Object.entries(r.splits || {});
+        return (
+          <div className="flex items-center gap-2 flex-wrap py-1">
+            {entries.map(([m, amt]) => {
+              const meta = MODE_META[m] || MODE_META.cash;
+              return (
+                <span
+                  key={m}
+                  className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xl font-medium border whitespace-nowrap ${PILL[meta.tone]}`}
+                >
+                  <meta.Icon size={13} />
+                  {meta.label} {rupee(amt)}
+                </span>
+              );
+            })}
+            {entries.length > 1 && <Txt muted>Split payment</Txt>}
+          </div>
+        );
+      },
+    },
+    {
+      name: "Reference",
+      wrap: true,
+      cell: (r) => (
+        <Txt>{r.references && r.references.length ? r.references.join(", ") : "-"}</Txt>
+      ),
+    },
+    {
+      name: "Bills Covered",
+      grow: 1.5,
+      wrap: true,
+      cell: (r) => (
+        <div className="py-1">
+          {(r.bills || []).map((b, i) => (
+            <div key={i}>
+              <Txt>
+                Bill #{b.bill_no} · {rupee(b.amount)}
+              </Txt>
+            </div>
+          ))}
+        </div>
+      ),
+    },
+    {
+      name: "Entered From",
+      width: "150px",
+      cell: (r) =>
+        r.source === "supplier" ? (
+          <Pill tone="info">Supplier page</Pill>
+        ) : (
+          <Pill tone="neutral">Bill entry</Pill>
+        ),
+    },
+    {
+      name: "Remarks",
+      grow: 1.5,
+      wrap: true,
+      cell: (r) => <Txt muted>{r.remarks || "-"}</Txt>,
+    },
   ];
 
   /* ───── UI pieces ───── */
@@ -583,11 +705,13 @@ export default function SupplierProfile() {
                   style={{
                     display: "flex",
                     justifyContent: "space-between",
+                    alignItems: "flex-start",
                     flexWrap: "wrap",
                     gap: 24,
                   }}
                 >
-                  <div style={{ display: "flex", gap: 16, minWidth: 260 }}>
+                  {/* Left: who the supplier is */}
+                  <div style={{ display: "flex", gap: 16, flex: "1 1 320px", minWidth: 0 }}>
                     <div
                       style={{
                         width: 56,
@@ -603,7 +727,7 @@ export default function SupplierProfile() {
                     >
                       <Building2 size={26} />
                     </div>
-                    <div>
+                    <div style={{ minWidth: 0 }}>
                       <h3
                         style={{
                           fontSize: 20,
@@ -621,86 +745,203 @@ export default function SupplierProfile() {
                         )}
                       </div>
                       <div className="flex items-center gap-2 mt-3 text-gray-700">
-                        <Phone size={14} />
+                        <Phone size={14} style={{ flexShrink: 0 }} />
                         <Txt>{supplier.contact || "-"}</Txt>
                       </div>
                       <div className="flex items-start gap-2 mt-1 text-gray-700">
-                        <MapPin size={14} style={{ marginTop: 3 }} />
+                        <MapPin size={14} style={{ marginTop: 3, flexShrink: 0 }} />
                         <Txt>{supplier.address || "-"}</Txt>
                       </div>
                     </div>
                   </div>
 
-                  <div style={{ minWidth: 280, flex: "0 1 360px" }}>
-                    <div className="flex items-center justify-between gap-3 flex-wrap">
-                      <div className="text-xl text-gray-500">Payment Terms</div>
-                      <div className="flex items-center gap-2">
-                        {role === "admin" && (
-                          <select
-                            value={branchId}
-                            onChange={(e) => setBranchId(e.target.value)}
-                            className="border border-gray-300 rounded-lg px-3 py-1.5 text-xl bg-white"
-                          >
-                            <option value="">All Branches</option>
-                            {branches.map((b) => (
-                              <option key={b.id} value={b.id}>
-                                {b.name}
-                              </option>
-                            ))}
-                          </select>
-                        )}
+                  {/* Right: actions + payment terms */}
+                  <div
+                    style={{
+                      width: 420,
+                      maxWidth: "100%",
+                      flex: "0 1 420px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 12,
+                    }}
+                  >
+                    {/* Actions row */}
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "flex-end",
+                        gap: 8,
+                      }}
+                    >
+                      {role === "admin" && (
+                        <select
+                          value={branchId}
+                          onChange={(e) => setBranchId(e.target.value)}
+                          className="border border-gray-300 rounded-lg px-3 text-xl bg-white"
+                          style={{ height: 38, flex: "1 1 auto", minWidth: 0, maxWidth: 190,padding:'8px' }}
+                        >
+                          <option value="">All Branches</option>
+                          {branches.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <button
+                        type="button"
+                        onClick={goEdit}
+                        className="flex items-center justify-center gap-1.5 px-4 rounded-lg text-xl font-semibold border border-gray-300 bg-white text-gray-700"
+                        style={{
+                          height: 38,
+                          cursor: "pointer",
+                          whiteSpace: "nowrap",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Pencil size={14} style={{ flexShrink: 0 }} /> Edit
+                      </button>
+                      {s.outstanding_due > 0 ? (
                         <button
                           type="button"
-                          onClick={goEdit}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xl font-semibold border border-gray-300 bg-white text-gray-700"
-                          style={{ cursor: "pointer" }}
+                          onClick={() => openPay([])}
+                          className="flex items-center justify-center gap-1.5 px-5 rounded-lg text-xl font-semibold text-white"
+                          style={{
+                            height: 38,
+                            background: "#2f63f6",
+                            border: "none",
+                            cursor: "pointer",
+                            whiteSpace: "nowrap",
+                            flexShrink: 0,
+                          }}
                         >
-                          <Pencil size={14} /> Edit
+                          <Wallet size={15} style={{ flexShrink: 0 }} /> Pay Now
                         </button>
-                      </div>
+                      ) : (
+                        <span style={{ flexShrink: 0 }}>
+                          <Pill tone="good">All settled</Pill>
+                        </span>
+                      )}
                     </div>
+
+                    {/* Payment terms panel */}
                     <div
-                      style={{ fontSize: 20, fontWeight: 800, color: "#111827" }}
-                      className="mt-1"
+                      style={{
+                        background: "#F9FAFB",
+                        border: "1px solid #F1F3F6",
+                        borderRadius: 14,
+                        padding: 16,
+                      }}
                     >
-                      {creditText}
-                    </div>
-                    {supplier.payment_terms && (
-                      <div className="mt-1">
-                        <Txt muted>{supplier.payment_terms}</Txt>
+                      <div
+                        className="text-xl text-gray-500"
+                        style={{
+                          fontWeight: 600,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.04em",
+                          fontSize: 12,
+                        }}
+                      >
+                        Payment Terms
                       </div>
-                    )}
-                    {supplier.credit_limit > 0 ? (
-                      <div className="mt-3">
-                        <div className="flex items-center justify-between">
-                          <Txt>Credit limit {rupee(supplier.credit_limit)}</Txt>
-                          <span
-                            className="text-xl font-semibold"
-                            style={{ color: usedColor }}
-                          >
-                            {usedPct}% used
-                          </span>
-                        </div>
-                        <div className="w-full bg-gray-100 rounded-full h-1.5 mt-1">
+
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "1fr 1fr",
+                          gap: 16,
+                          marginTop: 10,
+                        }}
+                      >
+                        <div>
+                          <div className="text-xl text-gray-400">Credit period</div>
                           <div
-                            className="h-1.5 rounded-full"
                             style={{
-                              width: `${Math.min(100, usedPct || 0)}%`,
-                              background: usedColor,
+                              fontSize: 18,
+                              fontWeight: 800,
+                              color:
+                                supplier.credit_days === null ||
+                                supplier.credit_days === undefined
+                                  ? "#9CA3AF"
+                                  : "#111827",
                             }}
-                          />
+                          >
+                            {creditText}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-xl text-gray-400">Credit limit</div>
+                          <div
+                            style={{
+                              fontSize: 18,
+                              fontWeight: 800,
+                              color: supplier.credit_limit > 0 ? "#111827" : "#9CA3AF",
+                            }}
+                          >
+                            {supplier.credit_limit > 0
+                              ? rupee(supplier.credit_limit)
+                              : "No limit"}
+                          </div>
                         </div>
                       </div>
-                    ) : (
-                      <div className="mt-2">
-                        <Txt muted>
-                          {supplier.credit_days === null ||
-                          supplier.credit_days === undefined
-                            ? "Add credit days by editing this supplier to track due dates."
-                            : "No credit limit set."}
-                        </Txt>
-                      </div>
-                    )}
+
+                      {supplier.credit_limit > 0 && (
+                        <div style={{ marginTop: 12 }}>
+                          <div className="flex items-center justify-between">
+                            <Txt>
+                              Used {rupee(s.outstanding_due)} of{" "}
+                              {rupee(supplier.credit_limit)}
+                            </Txt>
+                            <span
+                              className="text-xl font-semibold"
+                              style={{ color: usedColor }}
+                            >
+                              {usedPct}%
+                            </span>
+                          </div>
+                          <div className="w-full bg-gray-200 rounded-full h-1.5 mt-1">
+                            <div
+                              className="h-1.5 rounded-full"
+                              style={{
+                                width: `${Math.min(100, usedPct || 0)}%`,
+                                background: usedColor,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {supplier.payment_terms && (
+                        <div
+                          style={{
+                            marginTop: 12,
+                            paddingTop: 10,
+                            borderTop: "1px dashed #E5E7EB",
+                          }}
+                        >
+                          <div className="text-xl text-gray-400">Note</div>
+                          <Txt>{supplier.payment_terms}</Txt>
+                        </div>
+                      )}
+
+                      {(supplier.credit_days === null ||
+                        supplier.credit_days === undefined) && (
+                        <div
+                          style={{
+                            marginTop: 12,
+                            paddingTop: 10,
+                            borderTop: "1px dashed #E5E7EB",
+                          }}
+                        >
+                          <Txt muted>
+                            Add credit days by editing this supplier to track
+                            due dates and overdue amounts.
+                          </Txt>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -751,6 +992,75 @@ export default function SupplierProfile() {
                       : "Past the credit period"
                   }
                 />
+              </div>
+
+              {/* Payment status + paid by mode */}
+              <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-6">
+                <div className="flex items-center justify-between flex-wrap gap-3 mb-3">
+                  <h3 className="text-xl font-bold text-gray-800">
+                    Payment status
+                  </h3>
+                  <div className="flex items-center gap-4 flex-wrap">
+                    <Txt>
+                      Payable {rupee(netPayable)}
+                    </Txt>
+                    <Txt>
+                      Paid <b>{rupee(s.total_paid)}</b>
+                    </Txt>
+                    <span
+                      className="text-xl font-semibold"
+                      style={{ color: s.outstanding_due > 0 ? "#E11D48" : "#059669" }}
+                    >
+                      Remaining {rupee(s.outstanding_due)}
+                    </span>
+                  </div>
+                </div>
+                <div className="w-full bg-gray-100 rounded-full h-2.5">
+                  <div
+                    className="h-2.5 rounded-full bg-emerald-500"
+                    style={{ width: `${paidPct}%` }}
+                  />
+                </div>
+                <div className="text-xl text-gray-400 mt-1">
+                  {paidPct}% of the payable amount (purchases minus returns) is paid
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
+                  {["cash", "online", "bank"].map((m) => {
+                    const meta = MODE_META[m];
+                    const amt = s.paid_by_method?.[m] || 0;
+                    const share = s.total_paid > 0 ? Math.round((amt / s.total_paid) * 100) : 0;
+                    return (
+                      <div
+                        key={m}
+                        className="flex items-center gap-3 rounded-xl p-4 border border-gray-100"
+                        style={{ background: meta.bg }}
+                      >
+                        <div
+                          style={{
+                            width: 40,
+                            height: 40,
+                            borderRadius: 12,
+                            background: "#fff",
+                            color: meta.color,
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <meta.Icon size={18} />
+                        </div>
+                        <div>
+                          <div className="text-xl text-gray-500">Paid by {meta.label}</div>
+                          <div style={{ fontSize: 18, fontWeight: 800, color: "#111827" }}>
+                            {rupee(amt)}
+                          </div>
+                          <div className="text-xl text-gray-400">{share}% of paid</div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Outstanding by due date */}
@@ -848,6 +1158,7 @@ export default function SupplierProfile() {
               <div className="inline-flex bg-white border border-gray-100 shadow-sm rounded-xl p-1 gap-1 mb-6 flex-wrap">
                 {tabBtn("products", "Products", Package, s.product_count)}
                 {tabBtn("bills", "Bills", Wallet, s.bill_count)}
+                {tabBtn("payments", "Payments", Banknote, (data.payments || []).length)}
                 {tabBtn("trend", "Monthly Trend", TrendingUp)}
               </div>
 
@@ -920,6 +1231,28 @@ export default function SupplierProfile() {
                 </div>
               )}
 
+              {/* Payments */}
+              {tab === "payments" && (
+                <div className="wg-box mb-50">
+                  <DataTable
+                    columns={paymentColumns}
+                    data={data.payments || []}
+                    noDataComponent={
+                      <p className="text-xl text-gray-400 py-8">
+                        No payments recorded for this supplier yet.
+                      </p>
+                    }
+                    {...pageProps}
+                  />
+                  <p className="text-xl text-gray-400 mt-3">
+                    Payments made here and payments entered inside a purchase
+                    bill both appear in this list. A payment split across cash,
+                    online and bank is shown as one entry.
+                  </p>
+                  <div className="divider"></div>
+                </div>
+              )}
+
               {/* Monthly trend */}
               {tab === "trend" && (
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-50">
@@ -987,6 +1320,20 @@ export default function SupplierProfile() {
           )}
         </div>
       </div>
+      {payOpen && data && (
+        <SupplierPayModal
+          key={payBillIds.join("-") || "all"}
+          supplier={supplier}
+          bills={data.bills}
+          preselectedBillIds={payBillIds}
+          outstandingTotal={s.outstanding_due}
+          onClose={() => setPayOpen(false)}
+          onSuccess={() => {
+            setPayOpen(false);
+            setReloadKey((k) => k + 1);
+          }}
+        />
+      )}
     </Layout>
   );
 }
