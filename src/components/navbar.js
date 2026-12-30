@@ -27,6 +27,7 @@ import {
   IoCashOutline,
   IoBagHandleOutline,
   IoSettingsOutline,
+  IoBookOutline,
 } from "react-icons/io5";
 import { FaFacebookF, FaLinkedinIn, FaInstagram } from "react-icons/fa";
 
@@ -39,6 +40,7 @@ const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [reportsOpen, setReportsOpen] = useState(false);
+    const [ledgerOpen, setLedgerOpen] = useState(false);
 
   const activeMenuRef = useRef(null);
 
@@ -127,9 +129,30 @@ const Navbar = () => {
     (item) => !item.feature || hasFeature(item.feature),
   );
 
+    const ledgerLinks = [
+    { name: "Ledger Dashboard", path: "/ledger", feature: "ledger" },
+    { name: "Cash Book", path: "/ledger/cash-book", feature: "ledger" },
+    { name: "Bank Book", path: "/ledger/bank-book", feature: "ledger" },
+    { name: "Expense Ledger", path: "/ledger/expenses", feature: "ledger" },
+    { name: "Customer Ledger", path: "/ledger/customers", feature: "ledger" },
+    { name: "Supplier Ledger", path: "/ledger/suppliers", feature: "ledger" },
+    { name: "Profit & Loss", path: "/ledger/profit-loss", feature: "ledger" },
+    { name: "Balance Sheet", path: "/ledger/balance-sheet", feature: "ledger" },
+    { name: "Trial Balance", path: "/ledger/trial-balance", feature: "ledger" },
+    { name: "Day Book", path: "/ledger/day-book", feature: "ledger" },
+  ];
+
+  const visibleLedgerLinks = ledgerLinks.filter(
+    (item) => !item.feature || hasFeature(item.feature),
+  );
+
   const isActive = (path) => location.pathname === path;
 
   const isReportPath = reportLinks.some(
+    (item) => location.pathname === item.path,
+  );
+
+    const isLedgerPath = ledgerLinks.some(
     (item) => location.pathname === item.path,
   );
 
@@ -144,6 +167,13 @@ const Navbar = () => {
       setReportsOpen(true);
     }
   }, [isReportPath]);
+
+
+    useEffect(() => {
+    if (isLedgerPath) {
+      setLedgerOpen(true);
+    }
+  }, [isLedgerPath]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -367,6 +397,7 @@ const Navbar = () => {
 
   const isBackOffice = role === "admin" || role === "manager";
   const showReports = isBackOffice && visibleReportLinks.length > 0;
+    const showLedger = role === "admin" && visibleLedgerLinks.length > 0;
 
   const renderMenuItem = (item) => (
     <li key={`${item.path}-${item.name}`} className="app-sidebar-menu-item">
@@ -919,6 +950,52 @@ const Navbar = () => {
                 {reportsOpen && (
                   <ul className="app-sidebar-submenu">
                     {visibleReportLinks.map((item) => (
+                      <li key={item.path} className="app-sidebar-submenu-item">
+                        <Link
+                          ref={isActive(item.path) ? activeMenuRef : null}
+                          to={item.path}
+                          className={`app-sidebar-submenu-link ${
+                            isActive(item.path) ? "active" : ""
+                          }`}
+                          onClick={closeSidebar}
+                        >
+                          {item.name}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            )}
+
+                        {showLedger && (
+              <li className="app-sidebar-menu-item">
+                <button
+                  type="button"
+                  className={`app-sidebar-link ${isLedgerPath ? "active" : ""}`}
+                  style={{ fontFamily: "inherit", textAlign: "left" }}
+                  onClick={() => setLedgerOpen((prev) => !prev)}
+                  title={isCollapsed ? "Ledger" : undefined}
+                >
+                  <span className="app-sidebar-link-icon">
+                    <IoBookOutline size={20} />
+                  </span>
+                  <span className="app-sidebar-link-text">Ledger</span>
+                  <span
+                    className="app-sidebar-chevron"
+                    style={{ marginLeft: "auto" }}
+                  >
+                    {ledgerOpen ? (
+                      <ChevronUp size={16} />
+                    ) : (
+                      <ChevronDown size={16} />
+                    )}
+                  </span>
+                </button>
+
+                {ledgerOpen && (
+                  <ul className="app-sidebar-submenu">
+                    {visibleLedgerLinks.map((item) => (
                       <li key={item.path} className="app-sidebar-submenu-item">
                         <Link
                           ref={isActive(item.path) ? activeMenuRef : null}

@@ -124,3 +124,10 @@ export const getAiInsightBranches = (token) =>
   axios.get(`${BASE_URL}/api/ai-insights/branches`, {
     headers: { Authorization: `Bearer ${token}` },
   });
+
+
+  export const ledgerGet = (path, params = {}) =>
+  axios.get(`${BASE_URL}/api/ledger/${path}`, {
+    headers: getAuthHeader(),
+    params: params,
+  });

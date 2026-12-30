@@ -89,6 +89,16 @@ import OnlineStoreSettings from "./components/OnlineStoreSettings";
 import DeliveryOrders from "./components/DeliveryOrders";
 import DeliveryRoute from "./routes/DeliveryRoute";
 
+
+
+import LedgerDashboard from "./components/ledger/LedgerDashboard";
+import { CashBook, BankBook, ExpenseLedger } from "./components/ledger/AccountBook";
+import { CustomerLedger, SupplierLedger } from "./components/ledger/PartyLedger";
+import ProfitLoss from "./components/ledger/ProfitLoss";
+import BalanceSheet from "./components/ledger/BalanceSheet";
+import TrialBalance from "./components/ledger/TrialBalance";
+import DayBook from "./components/ledger/DayBook";
+
 const Protected = ({ Component, requiredFeature }) => {
   return (
     <ProtectedRoute component={Component} requiredFeature={requiredFeature} />
@@ -613,6 +623,19 @@ const router = createBrowserRouter(
 
       {/* Fallback */}
       <Route path="*" element={<Navigate to="/" replace />} />
+
+
+
+      <Route path="/ledger" element={<Protected Component={LedgerDashboard} requiredFeature="ledger" />} />
+      <Route path="/ledger/cash-book" element={<Protected Component={CashBook} requiredFeature="ledger" />} />
+      <Route path="/ledger/bank-book" element={<Protected Component={BankBook} requiredFeature="ledger" />} />
+      <Route path="/ledger/expenses" element={<Protected Component={ExpenseLedger} requiredFeature="ledger" />} />
+      <Route path="/ledger/customers" element={<Protected Component={CustomerLedger} requiredFeature="ledger" />} />
+      <Route path="/ledger/suppliers" element={<Protected Component={SupplierLedger} requiredFeature="ledger" />} />
+      <Route path="/ledger/profit-loss" element={<Protected Component={ProfitLoss} requiredFeature="ledger" />} />
+      <Route path="/ledger/balance-sheet" element={<Protected Component={BalanceSheet} requiredFeature="ledger" />} />
+      <Route path="/ledger/trial-balance" element={<Protected Component={TrialBalance} requiredFeature="ledger" />} />
+      <Route path="/ledger/day-book" element={<Protected Component={DayBook} requiredFeature="ledger" />} />
     </>,
   ),
 );
