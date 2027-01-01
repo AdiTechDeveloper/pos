@@ -268,3 +268,65 @@ export const getMenuList = (role) => {
 
 export const getVisibleReportLinks = () =>
   reportLinks.filter((item) => !item.feature || hasFeature(item.feature));
+
+// Sidebar categories, in display order. Items appear in the order of `paths`.
+// "main" has no heading. A menu page not listed here shows under "Other".
+const menuSections = [
+  { key: "main", title: null, paths: ["/ai-insights"] },
+  {
+    key: "sales",
+    title: "Sales",
+    paths: [
+      "/pos",
+      "/sale-bill",
+      "/sales-return/list",
+      "/online-orders",
+      "/advancepayment",
+      "/customers",
+    ],
+  },
+  {
+    key: "purchase",
+    title: "Purchase",
+    paths: ["/purchase-bill", "/purchase-return-bill", "/suppliers"],
+  },
+  {
+    key: "inventory",
+    title: "Inventory",
+    paths: [
+      "/product",
+      "/category",
+      "/brand",
+      "/product-bulk-details",
+      "/print-barcode",
+      "/expired-products",
+    ],
+  },
+  {
+    key: "accounts",
+    title: "Accounts & Reports",
+    paths: ["/expenses", "/gst-rates"],
+  },
+  { key: "other", title: "Other", paths: [] },
+  {
+    key: "admin",
+    title: "Administration",
+    paths: ["/store", "/branch", "/staff", "/online-settings"],
+  },
+];
+
+export const getMenuSections = (role) => {
+  const list = getMenuList(role);
+  const listed = new Set(menuSections.flatMap((section) => section.paths));
+
+  return menuSections.map(({ key, title, paths }) => ({
+    key,
+    title,
+    items:
+      key === "other"
+        ? list.filter((item) => !listed.has(item.path))
+        : paths
+            .map((path) => list.find((item) => item.path === path))
+            .filter(Boolean),
+  }));
+};

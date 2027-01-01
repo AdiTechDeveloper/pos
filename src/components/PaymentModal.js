@@ -60,6 +60,8 @@ export default function PaymentModal({
   const [loyaltyBalance, setLoyaltyBalance] = useState(0);
   const [redeemPoints, setRedeemPoints] = useState(false);
   const [pointsToRedeem, setPointsToRedeem] = useState("");
+  // false = return the change in cash, true = add it to the customer's wallet
+  const [changeToWallet, setChangeToWallet] = useState(false);
 
   const [filteredSuggestions, setFilteredSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -95,6 +97,22 @@ export default function PaymentModal({
   const balanceReturn = isSplit
     ? splitChange
     : Math.max(parse(cashGiven) - netTotal, 0);
+
+  // Cash to give back, for every method that takes cash
+  const cashNeeded = isSplit
+    ? splitCashDue
+    : paymentType === "wallet"
+      ? Math.max(netTotal - walletBalance, 0)
+      : netTotal;
+  const changeDue =
+    paymentType === "cash" ||
+    isSplit ||
+    (paymentType === "wallet" && cashNeeded > 0)
+      ? Math.max(Math.round((parse(cashGiven) - cashNeeded) * 100) / 100, 0)
+      : 0;
+  // The server credits change only from a cash payment row, so a split bill
+  // fully covered online has to return the cash by hand.
+  const canKeepChange = changeDue > 0 && cashNeeded > 0;
 
   const amountStyle = {
     fontSize: "1.35rem",
@@ -297,6 +315,7 @@ export default function PaymentModal({
       setOnlineGiven("");
     }
 
+    setChangeToWallet(false);
     setPaymentType(type);
   };
 
@@ -455,6 +474,7 @@ export default function PaymentModal({
         payment_type: apiPaymentType,
         customer,
         points_redeemed: pointsApplied,
+        change_to_wallet: canKeepChange && changeToWallet,
       });
     } finally {
       isSubmittingRef.current = false;
@@ -1185,6 +1205,62 @@ export default function PaymentModal({
                   <div className="flex items-center justify-between bg-red-100 text-red-800 rounded-xl px-4 py-3 text-xl font-extrabold mt-3">
                     <span>Still due</span>
                     <span>₹{remaining.toFixed(2)}</span>
+                  </div>
+                )}
+
+                {/* CHANGE: cash wapas ya wallet mein */}
+                {canKeepChange && (
+                  <div className="mt-3 rounded-xl border-2 border-emerald-200 bg-emerald-50 p-4">
+                    <div className="text-xl font-extrabold text-slate-900">
+                      Change: ₹{changeDue.toFixed(2)}
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 mt-3">
+                      {[
+                        {
+                          toWallet: false,
+                          label: "Return cash",
+                          sub: "Give it back to customer",
+                          icon: Banknote,
+                        },
+                        {
+                          toWallet: true,
+                          label: "Add to wallet",
+                          sub: `New balance: ₹${(
+                            (paymentType === "wallet"
+                              ? 0
+                              : Number(walletBalance)) + changeDue
+                          ).toFixed(2)}`,
+                          icon: Wallet,
+                        },
+                      ].map(({ toWallet, label, sub, icon: Icon }) => {
+                        const selected = changeToWallet === toWallet;
+                        return (
+                          <button
+                            key={label}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => setChangeToWallet(toWallet)}
+                            className={`text-left p-3 rounded-xl border-2 transition-all ${
+                              selected
+                                ? "border-emerald-600 bg-white"
+                                : "border-slate-200 bg-white hover:border-slate-400"
+                            }`}
+                          >
+                            <div
+                              className={`flex items-center gap-2 text-xl font-bold ${
+                                selected ? "text-emerald-700" : "text-slate-700"
+                              }`}
+                            >
+                              <Icon size={18} />
+                              {label}
+                            </div>
+                            <div className="text-lg text-slate-500 font-medium mt-0.5">
+                              {sub}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>

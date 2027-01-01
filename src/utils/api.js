@@ -74,7 +74,7 @@ export const fetchProfitLoss = (params = {}) =>
     params: params,
   });
 
-export const paySalesBill = async (sales_bill_id, payments) => {
+export const paySalesBill = async (sales_bill_id, payments, options = {}) => {
   let key = localStorage.getItem("pay_idemp_key");
   if (!key) {
     key = generateIdempotencyKey();
@@ -83,7 +83,7 @@ export const paySalesBill = async (sales_bill_id, payments) => {
 
   const res = await axios.post(
     `${BASE_URL}/api/sales-bills/pay`,
-    { sales_bill_id, payments },
+    { sales_bill_id, payments, ...options },
     {
       headers: {
         ...getAuthHeader(),

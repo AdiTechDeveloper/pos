@@ -348,6 +348,7 @@ export default function CartPanel({
       let payment_type = null;
       let customer = null;
       let points_redeemed = 0;
+      let changeToWallet = false;
 
       if (Array.isArray(payloadOrPayments)) {
         payments = payloadOrPayments;
@@ -356,6 +357,7 @@ export default function CartPanel({
         payment_type = payloadOrPayments.payment_type || null;
         customer = payloadOrPayments.customer || null;
         points_redeemed = payloadOrPayments.points_redeemed || 0;
+        changeToWallet = payloadOrPayments.change_to_wallet === true;
       }
 
       const createPayload = { lines, selected_date: selectedDate };
@@ -373,7 +375,22 @@ export default function CartPanel({
       const billId = res.data.data.id;
 
       if (payments && payments.length > 0) {
-        await paySalesBill(billId, payments);
+        const payRes = await paySalesBill(
+          billId,
+          payments,
+          changeToWallet ? { change_to_wallet: true } : {},
+        );
+
+        const credited = Number(payRes.data?.change_to_wallet || 0);
+        if (credited > 0) {
+          toast.success(
+            `₹${credited.toFixed(2)} added to wallet. New balance: ₹${Number(
+              payRes.data.wallet_balance || 0,
+            ).toFixed(2)}`,
+          );
+        } else if (changeToWallet && payRes.data?.change_to_wallet === 0) {
+          toast.warning("Change was not added to wallet. Return it in cash.");
+        }
       }
 
       const printRes = await axios.post(

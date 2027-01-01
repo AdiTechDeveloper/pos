@@ -7,16 +7,10 @@ import {
   IoHomeOutline,
   IoBarChartOutline,
   IoLockOpenOutline,
-  IoPrintOutline,
-  IoExitOutline,
-  IoPeopleOutline,
-  IoCashOutline,
-  IoBagHandleOutline,
-  IoSettingsOutline,
   IoBookOutline,
 } from "react-icons/io5";
 import { FaFacebookF, FaLinkedinIn, FaInstagram } from "react-icons/fa";
-import { getMenuList, getVisibleReportLinks, reportLinks } from "./navMenus";
+import { getMenuSections, getVisibleReportLinks, reportLinks } from "./navMenus";
 import useSidebar, {
   toggleSidebar,
   useIsDrawer,
@@ -24,6 +18,7 @@ import useSidebar, {
   setSidebarCollapsed,
   DRAWER_MAX_WIDTH,
 } from "../hooks/useSidebar";
+import { hasFeature } from "../utils/hasFeature";
 
 const BASE_URL = process.env.REACT_APP_API_BASE_URL;
 
@@ -107,7 +102,7 @@ const Navbar = () => {
     }, 100);
 
     return () => clearTimeout(timer);
-  }, [location.pathname, reportsOpen]);
+  }, [location.pathname, reportsOpen, ledgerOpen]);
 
   const DEFAULT_LOGO = "/assets/images/logo/vakaro-full.png";
 
@@ -120,15 +115,15 @@ const Navbar = () => {
     if (window.innerWidth <= DRAWER_MAX_WIDTH) closeSidebarDrawer();
   };
 
-  // In icon-only mode the report list has no room, so open the full sidebar
-  // with the list showing.
-  const handleReportsClick = () => {
+  // In icon-only mode a sub-list has no room, so open the full sidebar with
+  // the list showing.
+  const toggleGroup = (setOpen) => {
     if (isCollapsed) {
       setSidebarCollapsed(false);
-      setReportsOpen(true);
+      setOpen(true);
       return;
     }
-    setReportsOpen((prev) => !prev);
+    setOpen((prev) => !prev);
   };
 
   const handleLogout = async () => {
@@ -156,10 +151,6 @@ const Navbar = () => {
     navigate("/");
   };
 
-  const menuList = getMenuList(role);
-  const posItem = menuList.find((item) => item.path === "/pos");
-  const mainItems = menuList.filter((item) => item.path !== "/pos");
-
   const isBackOffice = role === "admin" || role === "manager";
   const showReports = isBackOffice && visibleReportLinks.length > 0;
     const showLedger = role === "admin" && visibleLedgerLinks.length > 0;
@@ -178,6 +169,106 @@ const Navbar = () => {
       </Link>
     </li>
   );
+
+  const renderMenuGroup = ({ name, icon, links, active, open, setOpen }) => (
+    <li key={name} className="app-sidebar-menu-item">
+      <button
+        type="button"
+        className={`app-sidebar-link ${active ? "active" : ""}`}
+        style={{ fontFamily: "inherit", textAlign: "left" }}
+        onClick={() => toggleGroup(setOpen)}
+        aria-expanded={open}
+        title={isCollapsed ? name : undefined}
+      >
+        <span className="app-sidebar-link-icon">{icon}</span>
+        <span className="app-sidebar-link-text">{name}</span>
+        <span className="app-sidebar-chevron" style={{ marginLeft: "auto" }}>
+          {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </span>
+      </button>
+
+      {open && (
+        <ul className="app-sidebar-submenu">
+          {links.map((item) => (
+            <li key={item.path} className="app-sidebar-submenu-item">
+              <Link
+                ref={isActive(item.path) ? activeMenuRef : null}
+                to={item.path}
+                className={`app-sidebar-submenu-link ${
+                  isActive(item.path) ? "active" : ""
+                }`}
+                onClick={closeSidebar}
+              >
+                {item.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+
+  const logoutItem = (
+    <li key="logout" className="app-sidebar-menu-item">
+      <button
+        type="button"
+        className="app-sidebar-link"
+        style={{ fontFamily: "inherit", textAlign: "left" }}
+        onClick={handleLogout}
+        title={isCollapsed ? "Logout" : undefined}
+      >
+        <span className="app-sidebar-link-icon">
+          <IoLockOpenOutline size={20} />
+        </span>
+        <span className="app-sidebar-link-text">Logout</span>
+      </button>
+    </li>
+  );
+
+  // Page links plus the entries that are not plain links. Empty categories
+  // (no permission for anything in them) are left out.
+  const sections = getMenuSections(role)
+    .map(({ key, title, items }) => {
+      const entries = items.map(renderMenuItem);
+
+      if (key === "main") {
+        entries.unshift(
+          renderMenuItem({
+            name: "Dashboard",
+            path: "/dashboard",
+            icon: <IoHomeOutline size={20} />,
+          }),
+        );
+      }
+      if (key === "accounts" && showLedger) {
+        entries.push(
+          renderMenuGroup({
+            name: "Ledger",
+            icon: <IoBookOutline size={20} />,
+            links: visibleLedgerLinks,
+            active: isLedgerPath,
+            open: ledgerOpen,
+            setOpen: setLedgerOpen,
+          }),
+        );
+      }
+      if (key === "accounts" && showReports) {
+        entries.push(
+          renderMenuGroup({
+            name: "Reports",
+            icon: <IoBarChartOutline size={20} />,
+            links: visibleReportLinks,
+            active: isReportPath,
+            open: reportsOpen,
+            setOpen: setReportsOpen,
+          }),
+        );
+      }
+      if (key === "admin" && isBackOffice) entries.push(logoutItem);
+
+      return { key, title, entries };
+    })
+    .filter((section) => section.entries.length > 0);
 
   return (
     <>
@@ -300,19 +391,28 @@ const Navbar = () => {
         }
 
         /* ---------- SECTION HEADING ---------- */
+        .app-sidebar-section + .app-sidebar-section {
+          margin-top: 14px;
+        }
+
         .app-sidebar-section-title {
-          font-size: 11px;
+          font-size: 12px;
           line-height: 16px;
           text-transform: uppercase;
           letter-spacing: 0.05em;
-          font-weight: 700;
-          color: #a3adbd;
-          padding: 14px 14px 7px;
-          margin-top: 3px;
+          font-weight: 600;
+          color: #94a3b8;
+          padding: 8px 14px 6px;
         }
 
+        /* Icon-only mode: a thin line separates the categories */
         .app-sidebar.collapsed .app-sidebar-section-title {
-          display: none;
+          height: 1px;
+          margin: 0 12px 10px;
+          padding: 0;
+          overflow: hidden;
+          font-size: 0;
+          background: #e6ebf2;
         }
 
         /* ---------- MENU LIST ---------- */
@@ -330,7 +430,7 @@ const Navbar = () => {
         /* ---------- MENU LINK ---------- */
         .app-sidebar-link {
           position: relative;
-          min-height: 46px;
+          min-height: 40px;
           width: 100%;
           padding: 0 14px;
           display: flex;
@@ -538,10 +638,6 @@ const Navbar = () => {
             gap: 13px;
           }
 
-          .app-sidebar.collapsed .app-sidebar-section-title {
-            display: block;
-          }
-
           .app-sidebar.collapsed .app-sidebar-submenu {
             display: block !important;
           }
@@ -685,140 +781,14 @@ const Navbar = () => {
         </div>
 
         <div className="app-sidebar-body">
-          <div className="app-sidebar-section-title">Main Home</div>
-          <ul className="app-sidebar-menu">
-            <li className="app-sidebar-menu-item">
-              <Link
-                to="/dashboard"
-                className={`app-sidebar-link ${
-                  isActive("/dashboard") ? "active" : ""
-                }`}
-                onClick={closeSidebar}
-                title={isCollapsed ? "Dashboard" : undefined}
-              >
-                <span className="app-sidebar-link-icon">
-                  <IoHomeOutline size={20} />
-                </span>
-                <span className="app-sidebar-link-text">Dashboard</span>
-              </Link>
-            </li>
-          </ul>
-
-          <div className="app-sidebar-section-title">All Page</div>
-          <ul className="app-sidebar-menu">
-            {mainItems.map(renderMenuItem)}
-
-            {showReports && (
-              <li className="app-sidebar-menu-item">
-                <button
-                  type="button"
-                  className={`app-sidebar-link ${isReportPath ? "active" : ""}`}
-                  style={{ fontFamily: "inherit", textAlign: "left" }}
-                  onClick={handleReportsClick}
-                  title={isCollapsed ? "Reports" : undefined}
-                >
-                  <span className="app-sidebar-link-icon">
-                    <IoBarChartOutline size={20} />
-                  </span>
-                  <span className="app-sidebar-link-text">Reports</span>
-                  <span
-                    className="app-sidebar-chevron"
-                    style={{ marginLeft: "auto" }}
-                  >
-                    {reportsOpen ? (
-                      <ChevronUp size={16} />
-                    ) : (
-                      <ChevronDown size={16} />
-                    )}
-                  </span>
-                </button>
-
-                {reportsOpen && (
-                  <ul className="app-sidebar-submenu">
-                    {visibleReportLinks.map((item) => (
-                      <li key={item.path} className="app-sidebar-submenu-item">
-                        <Link
-                          ref={isActive(item.path) ? activeMenuRef : null}
-                          to={item.path}
-                          className={`app-sidebar-submenu-link ${
-                            isActive(item.path) ? "active" : ""
-                          }`}
-                          onClick={closeSidebar}
-                        >
-                          {item.name}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            )}
-
-                        {showLedger && (
-              <li className="app-sidebar-menu-item">
-                <button
-                  type="button"
-                  className={`app-sidebar-link ${isLedgerPath ? "active" : ""}`}
-                  style={{ fontFamily: "inherit", textAlign: "left" }}
-                  onClick={() => setLedgerOpen((prev) => !prev)}
-                  title={isCollapsed ? "Ledger" : undefined}
-                >
-                  <span className="app-sidebar-link-icon">
-                    <IoBookOutline size={20} />
-                  </span>
-                  <span className="app-sidebar-link-text">Ledger</span>
-                  <span
-                    className="app-sidebar-chevron"
-                    style={{ marginLeft: "auto" }}
-                  >
-                    {ledgerOpen ? (
-                      <ChevronUp size={16} />
-                    ) : (
-                      <ChevronDown size={16} />
-                    )}
-                  </span>
-                </button>
-
-                {ledgerOpen && (
-                  <ul className="app-sidebar-submenu">
-                    {visibleLedgerLinks.map((item) => (
-                      <li key={item.path} className="app-sidebar-submenu-item">
-                        <Link
-                          ref={isActive(item.path) ? activeMenuRef : null}
-                          to={item.path}
-                          className={`app-sidebar-submenu-link ${
-                            isActive(item.path) ? "active" : ""
-                          }`}
-                          onClick={closeSidebar}
-                        >
-                          {item.name}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            )}
-
-            {posItem && renderMenuItem(posItem)}
-
-            {isBackOffice && (
-              <li className="app-sidebar-menu-item">
-                <button
-                  type="button"
-                  className="app-sidebar-link"
-                  style={{ fontFamily: "inherit", textAlign: "left" }}
-                  onClick={handleLogout}
-                  title={isCollapsed ? "Logout" : undefined}
-                >
-                  <span className="app-sidebar-link-icon">
-                    <IoLockOpenOutline size={20} />
-                  </span>
-                  <span className="app-sidebar-link-text">Logout</span>
-                </button>
-              </li>
-            )}
-          </ul>
+          {sections.map(({ key, title, entries }) => (
+            <div key={key} className="app-sidebar-section">
+              {title && (
+                <div className="app-sidebar-section-title">{title}</div>
+              )}
+              <ul className="app-sidebar-menu">{entries}</ul>
+            </div>
+          ))}
 
           <div className="app-sidebar-support">
             {!isCollapsed && (
